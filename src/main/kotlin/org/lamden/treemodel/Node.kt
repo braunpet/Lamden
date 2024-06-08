@@ -4,6 +4,10 @@ class Node : AbstractNode() {
     var edges = mapOf<String, AbstractNode>()
     var value : Any? = null
 
+    fun hasEdge(name: String): Boolean {
+        return edges.containsKey(name)
+    }
+
     fun edge(name: String): Node {
         type = NodeType.INNER
         if (!edges.containsKey(name)) {
