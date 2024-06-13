@@ -2,7 +2,9 @@ package org.lamden.transformation
 
 import org.lamden.intermediate.*
 import org.lamden.intermediate.Function
+import org.lamden.treemodel.AbstractNode
 import org.lamden.treemodel.Node
+import org.lamden.treemodel.NodeCollection
 
 class Transformer {
     fun transform(src: Node, tgt: Node, rules: TransformationRules) {
@@ -30,12 +32,17 @@ class Transformer {
          * We can now assign the value of the source node to the target node.
          */
         if (leftAttributeChain.size == 0 && rightAttributeChain.size == 0) {
-            tgt.value = applyFunction(function,src.value)
-            /*
-             * If the left attribute chain is empty, we have reached the end of the left hand side.
-             * We step forward on the right hand side.
-             */
-        } else if (leftAttributeChain.size == 0) {
+            tgt.value = applyFunction(function,src)
+        } else if( leftAttributeChain.size == 0 && rightAttributeChain.size == 1 && rightAttributeChain.first().isArray ) {
+            val nextRightAttributeName = rightAttributeChain.first().attributeName
+            val nodeCollection = src.edges(nextRightAttributeName)
+            tgt.value = applyFunction(function,nodeCollection)
+        }
+        /*
+         * If the left attribute chain is empty, we have reached the end of the left hand side.
+         * We step forward on the right hand side.
+         */
+        else if (leftAttributeChain.size == 0) {
             val nextRightAttributeName = rightAttributeChain.first().attributeName
             val nextSrc = src.edge(nextRightAttributeName)
 
@@ -105,13 +112,16 @@ class Transformer {
         }
     }
 
-    private fun applyFunction(function: Function, value: Any?): Any? {
+    private fun applyFunction(function: Function, node: AbstractNode?): Any? {
         when (function.functionName) {
             "uppercase" -> {
-               return value.toString().uppercase()
+               return (node as Node).value.toString().uppercase()
+            }
+            "size" -> {
+                return (node as NodeCollection).nodes.size
             }
             else -> {
-               return value
+               return (node as Node).value
             }
         }
     }
