@@ -1,6 +1,7 @@
 package org.lamden.transformation
 
-import de.fhws.applab.blackburn.lamden.intermediate.*
+import org.lamden.intermediate.*
+import org.lamden.intermediate.Function
 import org.lamden.treemodel.Node
 
 class Transformer {
@@ -15,20 +16,21 @@ class Transformer {
     private fun transform(src: Node, tgt: Node, leftHandSide: LeftHandSide, rightHandSide: RightHandSide) {
         val leftAttributeChain = leftHandSide.attributeChain
         val rightAttributeChain = rightHandSide.function.parameters.first().attributeChain
-        transform(src, tgt, leftAttributeChain, rightAttributeChain)
+        transform(src, tgt, leftAttributeChain, rightAttributeChain, rightHandSide.function)
     }
 
     private fun transform(
         src: Node, tgt: Node,
         leftAttributeChain: MutableList<LeftHandAttribute>,
-        rightAttributeChain: MutableList<RightHandAttribute>
+        rightAttributeChain: MutableList<RightHandAttribute>,
+        function: Function
     ) {
         /*
          * If both attribute chains are empty, we have reached the end of the transformation rule.
          * We can now assign the value of the source node to the target node.
          */
         if (leftAttributeChain.size == 0 && rightAttributeChain.size == 0) {
-            tgt.value = src.value
+            tgt.value = applyFunction(function,src.value)
             /*
              * If the left attribute chain is empty, we have reached the end of the left hand side.
              * We step forward on the right hand side.
@@ -37,7 +39,7 @@ class Transformer {
             val nextRightAttributeName = rightAttributeChain.first().attributeName
             val nextSrc = src.edge(nextRightAttributeName)
 
-            transform(nextSrc, tgt, leftAttributeChain, rightAttributeChain.drop(1).toMutableList())
+            transform(nextSrc, tgt, leftAttributeChain, rightAttributeChain.drop(1).toMutableList(), function)
             /*
              * If the right attribute chain is empty, we have reached the end of the right hand side.
              * We step forward on the left hand side.
@@ -46,7 +48,7 @@ class Transformer {
             val nextLeftAttributeName = leftAttributeChain.first().attributeName
             val nextTarget = tgt.edge(nextLeftAttributeName)
 
-            transform(src, nextTarget, leftAttributeChain.drop(1).toMutableList(), rightAttributeChain)
+            transform(src, nextTarget, leftAttributeChain.drop(1).toMutableList(), rightAttributeChain, function)
         }
         /*
          * If both attribute chains are not empty, we step forward on both sides.
@@ -66,7 +68,8 @@ class Transformer {
                     nextSrc,
                     nextTgt,
                     leftAttributeChain.drop(1).toMutableList(),
-                    rightAttributeChain.drop(1).toMutableList()
+                    rightAttributeChain.drop(1).toMutableList(),
+                    function
                 )
             }
             /*
@@ -75,7 +78,7 @@ class Transformer {
             else if (src.hasCollectionEdge(nextRightAttributeName)) {
                 val nextLeftAttributeName = leftAttributeChain.first()
 
-                if( nextLeftAttributeName.isArray ) {
+                if (nextLeftAttributeName.isArray) {
                     val nextSrc = src.edges(nextRightAttributeName)
                     val nextTgt = tgt.edges(nextLeftAttributeName.attributeName)
 
@@ -84,14 +87,31 @@ class Transformer {
                             nextSrc[i],
                             nextTgt[i],
                             leftAttributeChain.drop(1).toMutableList(),
-                            rightAttributeChain.drop(1).toMutableList()
+                            rightAttributeChain.drop(1).toMutableList(),
+                            function
                         )
                     }
-                }
-                else {
+                } else {
                     val nextTarget = tgt.edge(nextLeftAttributeName.attributeName)
-                    transform(src, nextTarget, leftAttributeChain.drop(1).toMutableList(), rightAttributeChain)
+                    transform(
+                        src,
+                        nextTarget,
+                        leftAttributeChain.drop(1).toMutableList(),
+                        rightAttributeChain,
+                        function
+                    )
                 }
+            }
+        }
+    }
+
+    private fun applyFunction(function: Function, value: Any?): Any? {
+        when (function.functionName) {
+            "uppercase" -> {
+               return value.toString().uppercase()
+            }
+            else -> {
+               return value
             }
         }
     }

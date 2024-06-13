@@ -1,6 +1,6 @@
 package org.lamden.transformation
 
-import de.fhws.applab.blackburn.lamden.language.Parser
+import org.lamden.language.Parser
 import org.lamden.treemodel.Node
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,19 +12,14 @@ class TestSimpleAssignment {
         var tgtModel = createTarget()
         var parser = Parser();
         var src = """
-            package de.test
-            import de.demo
-            source src
-            target tgt
-            class FirstDemo
-            .a.f.g.name = .b.name;
+            .a.f.g.name = uppercase(.b.name);
         """.trimIndent()
         var transformationRules = parser.parse(src)
         var transformer = Transformer()
         transformer.transform(srcModel, tgtModel, transformationRules)
 
         assertEquals(
-            srcModel.edge("b").edge("name").value,
+            srcModel.edge("b").edge("name").value.toString().uppercase(),
             tgtModel.edge("a").edge("f").edge("g").edge("name").value
         )
     }

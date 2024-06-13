@@ -1,6 +1,5 @@
 package org.lamden.language
 
-import de.fhws.applab.blackburn.lamden.language.Parser
 import kotlin.test.Test
 
 class TestLamdenParser {
