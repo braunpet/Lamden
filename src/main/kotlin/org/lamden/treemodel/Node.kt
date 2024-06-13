@@ -8,6 +8,18 @@ class Node : AbstractNode() {
         return edges.containsKey(name)
     }
 
+    fun hasCollectionEdge(name: String): Boolean {
+        return edges.containsKey(name) && edges[name] is NodeCollection
+    }
+
+    fun hasValue(): Boolean {
+        return value != null
+    }
+
+    fun hasSimpleEdge(name: String): Boolean {
+        return edges.containsKey(name) && edges[name] is Node
+    }
+
     fun edge(name: String): Node {
         type = NodeType.INNER
         if (!edges.containsKey(name)) {

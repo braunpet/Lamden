@@ -5,7 +5,7 @@ import org.lamden.treemodel.Node
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class TestTransformation {
+class TestSimpleAssignment {
     @Test
     fun test1() {
         var srcModel = createSource()

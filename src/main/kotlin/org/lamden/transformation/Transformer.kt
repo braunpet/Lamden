@@ -23,25 +23,76 @@ class Transformer {
         leftAttributeChain: MutableList<LeftHandAttribute>,
         rightAttributeChain: MutableList<RightHandAttribute>
     ) {
-        if( leftAttributeChain.size == 0 && rightAttributeChain.size == 0 ) {
+        /*
+         * If both attribute chains are empty, we have reached the end of the transformation rule.
+         * We can now assign the value of the source node to the target node.
+         */
+        if (leftAttributeChain.size == 0 && rightAttributeChain.size == 0) {
             tgt.value = src.value
-        } else if( leftAttributeChain.size == 0 ){
+            /*
+             * If the left attribute chain is empty, we have reached the end of the left hand side.
+             * We step forward on the right hand side.
+             */
+        } else if (leftAttributeChain.size == 0) {
             val nextRightAttributeName = rightAttributeChain.first().attributeName
             val nextSrc = src.edge(nextRightAttributeName)
 
-            transform( nextSrc, tgt, leftAttributeChain, rightAttributeChain.drop(1).toMutableList())
-        } else if( rightAttributeChain.size == 0) {
+            transform(nextSrc, tgt, leftAttributeChain, rightAttributeChain.drop(1).toMutableList())
+            /*
+             * If the right attribute chain is empty, we have reached the end of the right hand side.
+             * We step forward on the left hand side.
+             */
+        } else if (rightAttributeChain.size == 0) {
             val nextLeftAttributeName = leftAttributeChain.first().attributeName
             val nextTarget = tgt.edge(nextLeftAttributeName)
 
             transform(src, nextTarget, leftAttributeChain.drop(1).toMutableList(), rightAttributeChain)
-        } else {
+        }
+        /*
+         * If both attribute chains are not empty, we step forward on both sides.
+         */
+        else {
             val nextRightAttributeName = rightAttributeChain.first().attributeName
-            val nextLeftAttributeName = leftAttributeChain.first().attributeName
-            val nextSrc = src.edge(nextRightAttributeName)
-            val nextTgt = tgt.edge(nextLeftAttributeName)
 
-            transform(nextSrc, nextTgt, leftAttributeChain.drop(1).toMutableList(), rightAttributeChain.drop(1).toMutableList())
+            /*
+             * If the source node has a simple edge with the next right attribute name
+             */
+            if (src.hasSimpleEdge(nextRightAttributeName)) {
+                val nextLeftAttributeName = leftAttributeChain.first().attributeName
+                val nextSrc = src.edge(nextRightAttributeName)
+                val nextTgt = tgt.edge(nextLeftAttributeName)
+
+                transform(
+                    nextSrc,
+                    nextTgt,
+                    leftAttributeChain.drop(1).toMutableList(),
+                    rightAttributeChain.drop(1).toMutableList()
+                )
+            }
+            /*
+             * If the source node has a collection edge with the next right attribute name
+             */
+            else if (src.hasCollectionEdge(nextRightAttributeName)) {
+                val nextLeftAttributeName = leftAttributeChain.first()
+
+                if( nextLeftAttributeName.isArray ) {
+                    val nextSrc = src.edges(nextRightAttributeName)
+                    val nextTgt = tgt.edges(nextLeftAttributeName.attributeName)
+
+                    for (i in 0 until nextSrc.size()) {
+                        transform(
+                            nextSrc[i],
+                            nextTgt[i],
+                            leftAttributeChain.drop(1).toMutableList(),
+                            rightAttributeChain.drop(1).toMutableList()
+                        )
+                    }
+                }
+                else {
+                    val nextTarget = tgt.edge(nextLeftAttributeName.attributeName)
+                    transform(src, nextTarget, leftAttributeChain.drop(1).toMutableList(), rightAttributeChain)
+                }
+            }
         }
     }
 }
