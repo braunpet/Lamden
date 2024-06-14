@@ -13,6 +13,8 @@ class TestArrayAssignment {
         var parser = Parser();
         var src = """
             .a[+].name = .b[*].name;
+            .a[+].name = .b[*].name;
+            .a[=].name = .b[*].name;
         """.trimIndent()
         var transformationRules = parser.parse(src)
         var transformer = Transformer()
@@ -22,6 +24,11 @@ class TestArrayAssignment {
             srcModel.edges("b")[0].edge("name").value,
             tgtModel.edges("a")[0].edge("name").value
         )
+        assertEquals(
+            srcModel.edges("b")[0].edge("name").value,
+            tgtModel.edges("a")[1].edge("name").value
+        )
+        assertEquals( 2, tgtModel.edges("a").size())
     }
 
     fun createSource(): Node {

@@ -101,23 +101,25 @@ class Transformer {
              * If the source node has a collection edge with the next right attribute name
              */
             else if (src.hasCollectionEdge(nextRightAttributeName)) {
-                val nextLeftAttributeName = leftAttributeChain.first()
+                val nextLeftAttribute= leftAttributeChain.first()
 
-                if (nextLeftAttributeName.isArray) {
+                if (nextLeftAttribute.isArray) {
                     val nextSrc = src.edges(nextRightAttributeName)
-                    val nextTgt = tgt.edges(nextLeftAttributeName.attributeName)
+                    val nextTgt = tgt.edges(nextLeftAttribute.attributeName)
+
+                    var tgtIdx = if( nextLeftAttribute.targetArrayType == TargetArrayType.OVERWRITE_ELEMENTS) 0 else nextTgt.size()
 
                     for (i in 0 until nextSrc.size()) {
                         transform(
                             nextSrc[i],
-                            nextTgt[i],
+                            nextTgt[tgtIdx++],
                             leftAttributeChain.drop(1).toMutableList(),
                             rightAttributeChain.drop(1).toMutableList(),
                             function
                         )
                     }
                 } else {
-                    val nextTarget = tgt.edge(nextLeftAttributeName.attributeName)
+                    val nextTarget = tgt.edge(nextLeftAttribute.attributeName)
                     transform(
                         src,
                         nextTarget,
