@@ -101,22 +101,25 @@ class Transformer {
              * If the source node has a collection edge with the next right attribute name
              */
             else if (src.hasCollectionEdge(nextRightAttributeName)) {
-                val nextLeftAttribute= leftAttributeChain.first()
+                val nextLeftAttribute = leftAttributeChain.first()
 
                 if (nextLeftAttribute.isArray) {
                     val nextSrc = src.edges(nextRightAttributeName)
                     val nextTgt = tgt.edges(nextLeftAttribute.attributeName)
 
-                    var tgtIdx = if( nextLeftAttribute.targetArrayType == TargetArrayType.OVERWRITE_ELEMENTS) 0 else nextTgt.size()
+                    var tgtIdx =
+                        if (nextLeftAttribute.targetArrayType == TargetArrayType.OVERWRITE_ELEMENTS) 0 else nextTgt.size()
 
                     for (i in 0 until nextSrc.size()) {
-                        transform(
-                            nextSrc[i],
-                            nextTgt[tgtIdx++],
-                            leftAttributeChain.drop(1).toMutableList(),
-                            rightAttributeChain.drop(1).toMutableList(),
-                            function
-                        )
+                        if (isFilterExpressionTrue(rightAttributeChain.first(), nextSrc[i])) {
+                            transform(
+                                nextSrc[i],
+                                nextTgt[tgtIdx++],
+                                leftAttributeChain.drop(1).toMutableList(),
+                                rightAttributeChain.drop(1).toMutableList(),
+                                function
+                            )
+                        }
                     }
                 } else {
                     val nextTarget = tgt.edge(nextLeftAttribute.attributeName)
@@ -132,19 +135,30 @@ class Transformer {
         }
     }
 
+    private fun isFilterExpressionTrue(rightAttribute: RightHandAttribute, srcNode: Node): Boolean {
+        return when (rightAttribute.sourceArrayFilterType) {
+            ArrayFilterType.FILTER_ALL -> true
+            ArrayFilterType.EXPRESSION -> applyFilterFunction(
+                rightAttribute.sourceArrayFilterExpression.filterFunction,
+                srcNode
+            )
+
+            else -> false
+        }
+    }
+
     private fun applyFunction(function: Function, node: AbstractNode?): Any? {
-        when (function.functionName) {
-            "uppercase" -> {
-                return (node as Node).value.toString().uppercase()
-            }
+        return when (function.functionName) {
+            "uppercase" -> (node as Node).value.toString().uppercase()
+            "size" -> (node as NodeCollection).nodes.size
+            else -> (node as Node).value
+        }
+    }
 
-            "size" -> {
-                return (node as NodeCollection).nodes.size
-            }
-
-            else -> {
-                return (node as Node).value
-            }
+    private fun applyFilterFunction(functionName: String, node: Node): Boolean {
+        return when (functionName) {
+            "firstnameIsPeter" -> (node.edge("firstname").value as String) == "Peter"
+            else -> false
         }
     }
 }
