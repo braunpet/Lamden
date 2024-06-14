@@ -17,8 +17,26 @@ class Transformer {
 
     private fun transform(src: Node, tgt: Node, leftHandSide: LeftHandSide, rightHandSide: RightHandSide) {
         val leftAttributeChain = leftHandSide.attributeChain
-        val rightAttributeChain = rightHandSide.function.parameters.first().attributeChain
-        transform(src, tgt, leftAttributeChain, rightAttributeChain, rightHandSide.function)
+
+        if (rightHandSide.isLiteral()) {
+            assignLiteralValue(tgt, leftAttributeChain, rightHandSide.function)
+        } else {
+            val rightAttributeChain = rightHandSide.function.parameters.first().attributeChain
+            transform(src, tgt, leftAttributeChain, rightAttributeChain, rightHandSide.function)
+        }
+    }
+
+    private fun assignLiteralValue(tgt: Node, leftAttributeChain: MutableList<LeftHandAttribute>, function: Function) {
+        if (leftAttributeChain.size == 0) {
+            val tmpNode = Node().also { it.value = function.parameters.first().literalValue }
+            val literalValue = applyFunction(function, tmpNode)
+            tgt.value = literalValue
+        } else {
+            val nextLeftAttributeName = leftAttributeChain.first().attributeName
+            val nextTarget = tgt.edge(nextLeftAttributeName)
+
+            assignLiteralValue(nextTarget, leftAttributeChain.drop(1).toMutableList(), function)
+        }
     }
 
     private fun transform(
@@ -32,11 +50,11 @@ class Transformer {
          * We can now assign the value of the source node to the target node.
          */
         if (leftAttributeChain.size == 0 && rightAttributeChain.size == 0) {
-            tgt.value = applyFunction(function,src)
-        } else if( leftAttributeChain.size == 0 && rightAttributeChain.size == 1 && rightAttributeChain.first().isArray ) {
+            tgt.value = applyFunction(function, src)
+        } else if (leftAttributeChain.size == 0 && rightAttributeChain.size == 1 && rightAttributeChain.first().isArray) {
             val nextRightAttributeName = rightAttributeChain.first().attributeName
             val nodeCollection = src.edges(nextRightAttributeName)
-            tgt.value = applyFunction(function,nodeCollection)
+            tgt.value = applyFunction(function, nodeCollection)
         }
         /*
          * If the left attribute chain is empty, we have reached the end of the left hand side.
@@ -115,13 +133,15 @@ class Transformer {
     private fun applyFunction(function: Function, node: AbstractNode?): Any? {
         when (function.functionName) {
             "uppercase" -> {
-               return (node as Node).value.toString().uppercase()
+                return (node as Node).value.toString().uppercase()
             }
+
             "size" -> {
                 return (node as NodeCollection).nodes.size
             }
+
             else -> {
-               return (node as Node).value
+                return (node as Node).value
             }
         }
     }

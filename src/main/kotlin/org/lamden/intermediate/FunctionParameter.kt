@@ -3,7 +3,7 @@ package org.lamden.intermediate
 class FunctionParameter() : AbstractModel<ILamdenIntermediateVisitor>()
 {
     var attributeChain = mutableListOf<RightHandAttribute>()
-    var literalValue = ""
+    lateinit var literalValue : Any
     lateinit var type: FunctionParameterType
 
     constructor(vararg attr: RightHandAttribute) : this()

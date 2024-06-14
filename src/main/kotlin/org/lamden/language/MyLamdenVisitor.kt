@@ -135,7 +135,7 @@ class MyLamdenVisitor : LamdenBaseListener()
 
         if (this.collectingLiteralValuesLevel == 0)
         {
-            this.currentFunctionParameter.literalValue = ctx?.NUMBER().toString()
+            this.currentFunctionParameter.literalValue = ctx?.NUMBER().toString().toInt()
             this.currentCopyStatement.right.function.parameters.add(currentFunctionParameter)
             this.currentFunctionParameter = FunctionParameter()
         } else
@@ -158,7 +158,7 @@ class MyLamdenVisitor : LamdenBaseListener()
 
         if (this.collectingLiteralValuesLevel == 0)
         {
-            this.currentFunctionParameter.literalValue = ctx?.TEXT().toString()
+            this.currentFunctionParameter.literalValue = ctx?.TEXT().toString().trim('\"')
             this.currentCopyStatement.right.function.parameters.add(currentFunctionParameter)
             this.currentFunctionParameter = FunctionParameter()
         } else
