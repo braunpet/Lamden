@@ -32,10 +32,19 @@ class Transformer {
             val literalValue = applyFunction(function, tmpNode)
             tgt.value = literalValue
         } else {
-            val nextLeftAttributeName = leftAttributeChain.first().attributeName
-            val nextTarget = tgt.edge(nextLeftAttributeName)
-
-            assignLiteralValue(nextTarget, leftAttributeChain.drop(1).toMutableList(), function)
+            val nextLeftAttribute = leftAttributeChain.first()
+            if (nextLeftAttribute.isArray) {
+                val nextTarget = tgt.edges(nextLeftAttribute.attributeName)
+                assert(nextLeftAttribute.targetArrayType == TargetArrayType.OVERWRITE_ELEMENTS)
+                for (i in 0 until nextTarget.size()) {
+                    val nodeInColletion = nextTarget[i]
+                    assignLiteralValue(nodeInColletion, leftAttributeChain.drop(1).toMutableList(), function)
+                }
+            } else {
+                val nextLeftAttributeName = leftAttributeChain.first().attributeName
+                val nextTarget = tgt.edge(nextLeftAttributeName)
+                assignLiteralValue(nextTarget, leftAttributeChain.drop(1).toMutableList(), function)
+            }
         }
     }
 
