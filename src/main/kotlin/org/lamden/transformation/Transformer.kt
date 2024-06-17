@@ -37,8 +37,8 @@ class Transformer {
                 val nextTarget = tgt.edges(nextLeftAttribute.attributeName)
                 assert(nextLeftAttribute.targetArrayType == TargetArrayType.OVERWRITE_ELEMENTS)
                 for (i in 0 until nextTarget.size()) {
-                    val nodeInColletion = nextTarget[i]
-                    assignLiteralValue(nodeInColletion, leftAttributeChain.drop(1).toMutableList(), function)
+                    val nodeInCollection = nextTarget[i]
+                    assignLiteralValue(nodeInCollection, leftAttributeChain.drop(1).toMutableList(), function)
                 }
             } else {
                 val nextLeftAttributeName = leftAttributeChain.first().attributeName

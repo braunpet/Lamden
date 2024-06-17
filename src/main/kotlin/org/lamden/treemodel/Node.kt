@@ -30,6 +30,14 @@ class Node : AbstractNode() {
         return edges[name]!! as Node
     }
 
+    fun renameEdge(oldName: String, newName: String) {
+        if (edges.containsKey(oldName)) {
+            val node = edges[oldName]!!
+            edges -= oldName
+            edges += newName to node
+        }
+    }
+
     fun edges(name: String): NodeCollection {
         type = NodeType.INNER
         if (!edges.containsKey(name)) {
