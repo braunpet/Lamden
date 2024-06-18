@@ -10,17 +10,17 @@ class LiteralAssignmentCommand(val targetSubtree: Subtree) : AbstractCommand() {
     }
 
     private fun executeInternal(literalValue : Node, target: Node, targetSubtree: List<EdgePattern>) {
-        var lastNode = target
-        for (edge in targetSubtree) {
+        if(targetSubtree.isNotEmpty()) {
+            val edge = targetSubtree[0]
             if (edge.isEdgeCollection) {
-                val nextNode = lastNode.edges(edge.varNamePattern)
+                val nextNode = target.edges(edge.varNamePattern)
                 for( i in 0 until edge.numberOfCollectionElements ){
                     executeInternal(literalValue, nextNode[i], targetSubtree.drop(1))
                 }
             } else {
-                lastNode = lastNode.edge(edge.varNamePattern)
+                executeInternal(literalValue, target.edge(edge.varNamePattern), targetSubtree.drop(1))
             }
         }
-        lastNode.value = literalValue.value
+        target.value = literalValue.value
     }
 }
