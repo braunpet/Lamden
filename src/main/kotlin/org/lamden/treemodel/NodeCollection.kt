@@ -1,6 +1,6 @@
 package org.lamden.treemodel
 
-class NodeCollection : AbstractNode(NodeType.INNER) {
+class NodeCollection : AbstractNode() {
     var nodes = listOf<Node>()
 
     fun size(): Int {

@@ -1,0 +1,40 @@
+package org.lamden.treelang
+
+import org.lamden.treemodel.Node
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+class TestExecuteLeafFunction {
+    @Test
+    fun testCopy1() {
+        val leftTree = createLeftTreeSource()
+        val rightTree = createRightTreeSource()
+
+        val operation = { left: Node, right: Node ->
+            val result = Node()
+            result.value = left.value as Int + right.value as Int
+            result
+        }
+
+        val command = ExecuteLeafFunction(leftTree, rightTree, operation)
+        val targetTree = command.execute()
+
+        assertTrue( targetTree.edge("database").edge("port").value == 3 )
+    }
+
+    fun createLeftTreeSource(): Node {
+        val root = Node()
+        //root.edge("data").edges("resources")[0].edge("resourceName").value = "User"
+        //root.edge("data").edges("resources")[1].edge("resourceName").value = "Person"
+        root.edge("database").edge("port").value = 1
+        return root
+    }
+
+    fun createRightTreeSource(): Node {
+        val root = Node()
+        //root.edge("data").edges("resources")[0].edge("resourceName").value = "User"
+        //root.edge("data").edges("resources")[1].edge("resourceName").value = "Person"
+        root.edge("database3").edge("port2").value = 2
+        return root
+    }
+}

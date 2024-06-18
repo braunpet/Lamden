@@ -4,6 +4,14 @@ class Node : AbstractNode() {
     var edges = mapOf<String, AbstractNode>()
     var value : Any? = null
 
+    fun isLeaf(): Boolean {
+        return edges.isEmpty()
+    }
+
+    fun allEdges() : List<String> {
+        return edges.keys.toList()
+    }
+
     fun hasEdge(name: String): Boolean {
         return edges.containsKey(name)
     }
@@ -21,7 +29,6 @@ class Node : AbstractNode() {
     }
 
     fun edge(name: String): Node {
-        type = NodeType.INNER
         if (!edges.containsKey(name)) {
             val node = Node()
             edges += name to node
@@ -30,16 +37,7 @@ class Node : AbstractNode() {
         return edges[name]!! as Node
     }
 
-    fun renameEdge(oldName: String, newName: String) {
-        if (edges.containsKey(oldName)) {
-            val node = edges[oldName]!!
-            edges -= oldName
-            edges += newName to node
-        }
-    }
-
     fun edges(name: String): NodeCollection {
-        type = NodeType.INNER
         if (!edges.containsKey(name)) {
             val node = NodeCollection()
             edges += name to node
@@ -47,5 +45,4 @@ class Node : AbstractNode() {
         }
         return edges[name]!! as NodeCollection
     }
-
 }
