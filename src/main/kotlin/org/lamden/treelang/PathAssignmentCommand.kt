@@ -12,7 +12,7 @@ class PathAssignmentCommand : AbstractCommand() {
         return targetTree
     }
 
-    fun executeInternal(tree: Node, target: Node, sourceSubtree: List<EdgePattern>, targetSubtree: List<EdgePattern>) {
+    private fun executeInternal(tree: Node, target: Node, sourceSubtree: List<EdgePattern>, targetSubtree: List<EdgePattern>) {
         var currentSourceNode = tree
         var currentTargetNode = target
         var sourcePatternIndex = 0
