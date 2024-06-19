@@ -16,8 +16,8 @@ class TestExecuteLeafLiteralFunction {
             result
         }
 
-        val command = ExecuteLeafLiteralFunction(tree, literal, operation)
-        val targetTree = command.execute()
+        val command = ExecuteLeafLiteralFunction(literal, operation)
+        val targetTree = command.execute(tree)
 
         assertTrue( targetTree.edge("database").edge("port").value == 3 )
     }

@@ -2,10 +2,10 @@ package org.lamden.treelang
 
 import org.lamden.treemodel.Node
 
-class ExecuteLeafFunction(private val leftTree : Node, private val rightTree : Node, val function : (Node, Node) -> Node)  {
-    fun execute(): Node {
+class ExecuteLeafFunction(private val rightTree : Node, val function : (Node, Node) -> Node)  : AbstractCommand() {
+    override fun execute(tree: Node ): Node {
         val targetTree = Node()
-        executeInternal(leftTree, rightTree, targetTree)
+        executeInternal(tree, rightTree, targetTree)
         return targetTree
     }
 

@@ -16,8 +16,8 @@ class TestExecuteLeafFunction {
             result
         }
 
-        val command = ExecuteLeafFunction(leftTree, rightTree, operation)
-        val targetTree = command.execute()
+        val command = ExecuteLeafFunction( rightTree, operation)
+        val targetTree = command.execute(leftTree)
 
         assertTrue( targetTree.edge("database").edge("port").value == 3 )
     }
