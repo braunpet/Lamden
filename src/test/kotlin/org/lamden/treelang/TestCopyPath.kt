@@ -4,11 +4,11 @@ import org.lamden.treemodel.Node
 import kotlin.test.Test
 import kotlin.test.assertFalse
 
-class TestCopySubtree {
+class TestCopyPath {
     @Test
     fun testCopy1() {
         val sourceTree = createArraySource()
-        val targetPattern = Subtree(
+        val targetPattern = Path(
             listOf(
                 EdgePattern("data"),
                 EdgePattern("resources"),

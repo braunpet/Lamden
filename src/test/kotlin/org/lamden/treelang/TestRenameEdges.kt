@@ -6,12 +6,12 @@ import kotlin.test.Test
 class TestRenameEdges {
     @Test
     fun testSimpleAssignment() {
-        val sourcePattern = Subtree(listOf(EdgePattern("view"), EdgePattern("name")))
-        val target = Subtree(listOf(EdgePattern("view"), EdgePattern("title")))
+        val sourcePattern = Path(listOf(EdgePattern("view"), EdgePattern("name")))
+        val target = Path(listOf(EdgePattern("view"), EdgePattern("title")))
 
         val command = PathAssignmentCommand()
-        command.sourceSubtree = sourcePattern
-        command.targetSubtree = target
+        command.sourcePath = sourcePattern
+        command.targetPath = target
 
         val sourceTree = createSource()
         val targetTree = command.execute(sourceTree)
@@ -21,14 +21,14 @@ class TestRenameEdges {
 
     @Test
     fun testArrayAssignment() {
-        val sourcePattern = Subtree(
+        val sourcePattern = Path(
             listOf(
                 EdgePattern("data"),
                 EdgePattern("resources").also { it.isEdgeCollection = true },
                 EdgePattern("resourceName")
             )
         )
-        val target = Subtree(
+        val target = Path(
             listOf(
                 EdgePattern("data", EdgeOperation.REMOVE),
                 EdgePattern("tables").also { it.isEdgeCollection = true},
@@ -37,8 +37,8 @@ class TestRenameEdges {
         )
 
         val command = PathAssignmentCommand()
-        command.sourceSubtree = sourcePattern
-        command.targetSubtree = target
+        command.sourcePath = sourcePattern
+        command.targetPath = target
 
         val sourceTree = createArraySource()
         val targetTree = command.execute(sourceTree)
@@ -48,8 +48,8 @@ class TestRenameEdges {
 
     @Test
     fun testAddEdge() {
-        val sourcePattern = Subtree(listOf(EdgePattern("view"), EdgePattern("name")))
-        val target = Subtree(
+        val sourcePattern = Path(listOf(EdgePattern("view"), EdgePattern("name")))
+        val target = Path(
             listOf(
                 EdgePattern("view"),
                 EdgePattern("current", EdgeOperation.ADD),
@@ -58,8 +58,8 @@ class TestRenameEdges {
         )
 
         val command = PathAssignmentCommand()
-        command.sourceSubtree = sourcePattern
-        command.targetSubtree = target
+        command.sourcePath = sourcePattern
+        command.targetPath = target
 
         val sourceTree = createSource()
         val targetTree = command.execute(sourceTree)
@@ -69,8 +69,8 @@ class TestRenameEdges {
 
     @Test
     fun testRemoveEdge() {
-        val sourcePattern = Subtree(listOf(EdgePattern("view"), EdgePattern("name")))
-        val target = Subtree(
+        val sourcePattern = Path(listOf(EdgePattern("view"), EdgePattern("name")))
+        val target = Path(
             listOf(
                 EdgePattern("view", EdgeOperation.REMOVE),
                 EdgePattern("title")
@@ -78,8 +78,8 @@ class TestRenameEdges {
         )
 
         val command = PathAssignmentCommand()
-        command.sourceSubtree = sourcePattern
-        command.targetSubtree = target
+        command.sourcePath = sourcePattern
+        command.targetPath = target
 
         val sourceTree = createSource()
         val targetTree = command.execute(sourceTree)

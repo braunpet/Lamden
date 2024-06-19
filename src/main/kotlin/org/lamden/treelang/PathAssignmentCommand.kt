@@ -3,12 +3,12 @@ package org.lamden.treelang
 import org.lamden.treemodel.Node
 
 class PathAssignmentCommand : AbstractCommand() {
-    var sourceSubtree = Subtree()
-    var targetSubtree = Subtree()
+    var sourcePath = Path()
+    var targetPath = Path()
 
     override fun execute(tree: Node): Node {
         val targetTree = Node()
-        executeInternal(tree, targetTree , sourceSubtree.pattern, targetSubtree.pattern)
+        executeInternal(tree, targetTree , sourcePath.pattern, targetPath.pattern)
         return targetTree
     }
 

@@ -6,7 +6,7 @@ import kotlin.test.Test
 class TestLiteralAssignment {
     @Test
     fun testSimpleAssignment() {
-        val target = Subtree(listOf(EdgePattern("view"), EdgePattern("title")))
+        val target = Path(listOf(EdgePattern("view"), EdgePattern("title")))
 
         val literal = Node().also { it.value = "TestView" }
         val command = LiteralAssignmentCommand(target)
@@ -17,7 +17,7 @@ class TestLiteralAssignment {
 
     @Test
     fun testArrayAssignment() {
-        val target = Subtree(
+        val target = Path(
             listOf(
                 EdgePattern("views").also { it.isEdgeCollection = true; it.numberOfCollectionElements = 2 },
                 EdgePattern("title")

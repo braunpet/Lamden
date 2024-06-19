@@ -2,10 +2,10 @@ package org.lamden.treelang
 
 import org.lamden.treemodel.Node
 
-class CopySubtree(val targetSubtree: Subtree) : AbstractCommand() {
+class CopySubtree(val targetPath: Path) : AbstractCommand() {
     override fun execute(tree: Node): Node {
         val resultTree = Node()
-        executeInternal(tree, resultTree, targetSubtree.pattern)
+        executeInternal(tree, resultTree, targetPath.pattern)
         return resultTree
     }
 

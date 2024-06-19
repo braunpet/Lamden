@@ -2,10 +2,10 @@ package org.lamden.treelang
 
 import org.lamden.treemodel.Node
 
-class LiteralAssignmentCommand(val targetSubtree: Subtree) : AbstractCommand() {
+class LiteralAssignmentCommand(val targetPath: Path) : AbstractCommand() {
     override fun execute(tree: Node): Node {
         val resultTree = Node()
-        executeInternal(tree, resultTree, targetSubtree.pattern)
+        executeInternal(tree, resultTree, targetPath.pattern)
         return resultTree
     }
 
