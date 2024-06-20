@@ -9,7 +9,11 @@ class TestFullExample {
     fun test1() {
         //.a.f.g.name = uppercase(.b.name);
 
-        val srcModel = createSource()
+        val srcModel = Node()
+        srcModel .edge("b").edge("name").value = "DemoDatabase"
+        srcModel .edge("c").edge("hello").value = "Hello"
+
+        val mergeCommand = MergeSubtreesCommand()
 
         val copyCommand = CopySubtreeCommand(Path(listOf(EdgePattern("b"), EdgePattern("name"))))
         val tree1 = copyCommand.execute(srcModel)
@@ -26,16 +30,12 @@ class TestFullExample {
         val callFunctionUppercase = ExecuteUnaryLeafFunctionCommand { node -> Node().also {it.value = node.value.toString().uppercase() }}
         val tree5 = callFunctionUppercase.execute( tree4 )
 
+        val target = mergeCommand.execute(tree5)
+
         assertEquals(
             srcModel.edge("b").edge("name").value.toString().uppercase(),
-            tree5.edge("a").edge("f").edge("g").edge("name").value
+            target.edge("a").edge("f").edge("g").edge("name").value
         )
     }
 
-    fun createSource(): Node {
-        val root = Node()
-        root.edge("b").edge("name").value = "DemoDatabase"
-        root.edge("c").edge("hello").value = "Hello"
-        return root
-    }
 }
