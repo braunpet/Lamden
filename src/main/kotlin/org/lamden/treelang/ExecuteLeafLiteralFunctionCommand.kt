@@ -2,7 +2,7 @@ package org.lamden.treelang
 
 import org.lamden.treemodel.Node
 
-class ExecuteLeafLiteralFunction(private val literal : Node, val function : (Node, Node) -> Node) : AbstractCommand()  {
+class ExecuteLeafLiteralFunctionCommand(private val literal : Node, val function : (Node, Node) -> Node) : AbstractCommand()  {
     override fun execute( tree : Node ): Node {
         val targetTree = Node()
         executeInternal(tree, literal, targetTree)

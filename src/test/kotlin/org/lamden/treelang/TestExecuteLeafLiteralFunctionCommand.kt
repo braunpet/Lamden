@@ -4,7 +4,7 @@ import org.lamden.treemodel.Node
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
-class TestExecuteLeafLiteralFunction {
+class TestExecuteLeafLiteralFunctionCommand {
     @Test
     fun testCopy1() {
         val tree = createLeftTreeSource()
@@ -16,7 +16,7 @@ class TestExecuteLeafLiteralFunction {
             result
         }
 
-        val command = ExecuteLeafLiteralFunction(literal, operation)
+        val command = ExecuteLeafLiteralFunctionCommand(literal, operation)
         val targetTree = command.execute(tree)
 
         assertTrue( targetTree.edge("database").edge("port").value == 3 )

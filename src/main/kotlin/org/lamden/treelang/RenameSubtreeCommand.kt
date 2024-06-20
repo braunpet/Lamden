@@ -2,10 +2,7 @@ package org.lamden.treelang
 
 import org.lamden.treemodel.Node
 
-/**
- * This class copies a subtree from a source tree to a target tree.
- */
-class CopySubtree(private val path: Path) : AbstractCommand() {
+class RenameSubtreeCommand (private val path: Path) : AbstractCommand() {
     override fun execute(tree: Node): Node {
         val resultTree = Node()
         executeInternal(tree, resultTree, path.pattern)
@@ -17,21 +14,22 @@ class CopySubtree(private val path: Path) : AbstractCommand() {
         var currentTargetNode = target
 
         if( path.isNotEmpty() ){
-            val edge = path[0]
-            if (currentSourceNode.hasEdge(edge.varNamePattern)) {
-                if (currentSourceNode.hasCollectionEdge(edge.varNamePattern)) {
-                    val currentSourceNodeCollection = currentSourceNode.edges(edge.varNamePattern)
-                    val currentTargetNodeCollection = currentTargetNode.edges(edge.varNamePattern)
+            val allEdgeNamesOfSourceNode = sourceTree.allEdges()
+            if( allEdgeNamesOfSourceNode.size == 1 ) {
+                val sourceEdgeName = allEdgeNamesOfSourceNode[0]
+                if (currentSourceNode.hasCollectionEdge(sourceEdgeName)) {
+                    val currentSourceNodeCollection = currentSourceNode.edges(sourceEdgeName)
+                    val currentTargetNodeCollection = currentTargetNode.edges(path[0].varNamePattern)
                     for (i in 0 until currentSourceNodeCollection.size()) {
                         executeInternal(currentSourceNodeCollection[i], currentTargetNodeCollection[i], path.drop(1))
                     }
                 } else {
-                    currentTargetNode = currentTargetNode.edge(edge.varNamePattern)
-                    currentSourceNode = currentSourceNode.edge(edge.varNamePattern)
+                    currentSourceNode = currentSourceNode.edge(sourceEdgeName)
+                    currentTargetNode = currentTargetNode.edge(path[0].varNamePattern)
                     executeInternal(currentSourceNode, currentTargetNode, path.drop(1))
                 }
             } else {
-                throw IllegalArgumentException("Edge ${edge.varNamePattern} not found in source tree")
+                throw IllegalArgumentException("Path is not unique in source tree")
             }
         }
 

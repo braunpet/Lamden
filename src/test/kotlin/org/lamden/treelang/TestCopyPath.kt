@@ -15,7 +15,7 @@ class TestCopyPath {
                 EdgePattern("resourceName")
             )
         )
-        val command = CopySubtree(targetPattern)
+        val command = CopySubtreeCommand(targetPattern)
         val targetTree = command.execute(sourceTree)
 
         assert( targetTree.edge("data").edges("resources")[0].edge("resourceName").value == "User" )
