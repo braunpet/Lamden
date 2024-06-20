@@ -23,7 +23,13 @@ class CopySubtreeCommand(private val path: Path) : AbstractCommand() {
                     val currentSourceNodeCollection = currentSourceNode.edges(edge.varNamePattern)
                     val currentTargetNodeCollection = currentTargetNode.edges(edge.varNamePattern)
                     for (i in 0 until currentSourceNodeCollection.size()) {
-                        executeInternal(currentSourceNodeCollection[i], currentTargetNodeCollection[i], path.drop(1))
+                        if( edge.filter.invoke(currentSourceNodeCollection[i])) {
+                            executeInternal(
+                                currentSourceNodeCollection[i],
+                                currentTargetNodeCollection[i],
+                                path.drop(1)
+                            )
+                        }
                     }
                 } else {
                     currentTargetNode = currentTargetNode.edge(edge.varNamePattern)

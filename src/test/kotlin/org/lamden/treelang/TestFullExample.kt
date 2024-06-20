@@ -10,8 +10,8 @@ class TestFullExample {
         //.a.f.g.name = uppercase(.b.name);
 
         val srcModel = Node()
-        srcModel .edge("b").edge("name").value = "DemoDatabase"
-        srcModel .edge("c").edge("hello").value = "Hello"
+        srcModel.edge("b").edge("name").value = "DemoDatabase"
+        srcModel.edge("c").edge("hello").value = "Hello"
 
         val mergeCommand = MergeSubtreesCommand()
 

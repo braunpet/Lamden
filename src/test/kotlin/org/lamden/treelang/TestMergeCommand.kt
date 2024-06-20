@@ -21,4 +21,31 @@ class TestMergeCommand {
         assert(resultTree.edges("tables")[0].edges("columns")[0].value == "column1")
         assert(resultTree.edges("tables")[0].edges("columns")[1].value == "column2")
     }
+
+    @Test
+    fun testSimpleAssignmentWithAdd() {
+        val tree1 = Node()
+        val tree2 = Node()
+        val tree3 = Node()
+
+        val command = MergeSubtreesCommand()
+
+        tree1.edges("tables")[0].edges("columns")[0].value = "column1"
+        tree2.edges("tables")[0].edges("columns")[0].value = "column2"
+        tree3.edge("database").edge("name").value = "DemoDatabase"
+
+        val path = Path(listOf(
+            EdgePattern("tables").also { it.edgeOperation = EdgeOperation.OVERWRITE },
+            EdgePattern("columns").also { it.edgeOperation = EdgeOperation.ADD }
+        ))
+
+        command.execute(tree1)
+        command.path = path
+        command.execute(tree2)
+        command.path = Path()
+        val resultTree = command.execute(tree3)
+
+        assert(resultTree.edges("tables")[0].edges("columns")[0].value == "column1")
+        assert(resultTree.edges("tables")[0].edges("columns")[1].value == "column2")
+    }
 }
