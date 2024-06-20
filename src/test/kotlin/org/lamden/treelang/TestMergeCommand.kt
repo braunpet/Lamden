@@ -47,5 +47,6 @@ class TestMergeCommand {
 
         assert(resultTree.edges("tables")[0].edges("columns")[0].value == "column1")
         assert(resultTree.edges("tables")[0].edges("columns")[1].value == "column2")
+        assert(resultTree.edge("database").edge("name").value == "DemoDatabase")
     }
 }
