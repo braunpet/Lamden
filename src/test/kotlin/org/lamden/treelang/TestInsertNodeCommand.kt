@@ -13,7 +13,9 @@ class TestInsertNodeCommand {
                 EdgePattern("database"),
             )
         )
-        val command = InsertNodeCommand(pathPrefix,"mysql", "name", Path() )
+        val pathSuffix = Path( listOf( EdgePattern("name") ))
+
+        val command = InsertNodeCommand(pathPrefix,"mysql", pathSuffix )
         val targetTree = command.execute(sourceTree)
 
         assertTrue( targetTree.edge("database").edge("mysql" ).edge("name").value == "TestDB" )

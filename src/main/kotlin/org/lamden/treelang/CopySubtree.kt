@@ -2,6 +2,9 @@ package org.lamden.treelang
 
 import org.lamden.treemodel.Node
 
+/**
+ * This class copies a subtree from a source tree to a target tree.
+ */
 class CopySubtree(private val path: Path) : AbstractCommand() {
     override fun execute(tree: Node): Node {
         val resultTree = Node()

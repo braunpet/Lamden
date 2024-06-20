@@ -1,0 +1,32 @@
+package org.lamden.treelang
+
+import junit.framework.TestCase.assertTrue
+import org.lamden.treemodel.Node
+import kotlin.test.Test
+
+class TestDeleteNodeCommand {
+    @Test
+    fun testDeleteNodeCommand() {
+        val sourceTree = createArraySource()
+        val pathPrefix = Path(
+            listOf(
+                EdgePattern("database"),
+            )
+        )
+        val pathSuffix = Path( listOf( EdgePattern("name") ))
+
+        val command = DeleteNodeCommand(pathPrefix,"test", pathSuffix )
+        val targetTree = command.execute(sourceTree)
+
+        assertTrue( targetTree.edge("database").edge("name").value == "TestDB" )
+    }
+
+    fun createArraySource(): Node {
+        val root = Node()
+        root.edge("data").edges("resources")[0].edge("resourceName").value = "User"
+        root.edge("data").edges("resources")[1].edge("resourceName").value = "Person"
+        root.edge("database").edge("test").edge("name").value = "TestDB"
+        root.edge("database").edge("port").value = 3306
+        return root
+    }
+}
