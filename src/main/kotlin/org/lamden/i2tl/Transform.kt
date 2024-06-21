@@ -20,7 +20,14 @@ class Transform {
     }
 
     private fun executeRule(source: Node, rule: CopyStatement): Node {
-        val subtree = copyFromSource(source, rule.right.function.parameters.first().attributeChain)
+        var subtree = Node()
+
+        if( rule.right.isLiteral() ) {
+            subtree.edge("foo").value = rule.right.function.parameters.first().literalValue
+            rule.right.function.parameters.first().attributeChain.add(RightHandAttribute("foo", false))
+        } else {
+            subtree = copyFromSource(source, rule.right.function.parameters.first().attributeChain)
+        }
 
         /* Execute the function*/
         val treeAfterFunctionCall = executeFunctionOnSourceTrees(subtree, rule.right.function)
@@ -109,6 +116,20 @@ class Transform {
                 returnValue.pattern.add(0, newPathElement)
                 leftIndex--
             }
+        }
+
+        while( leftIndex >= 0 ){
+            val newPathElement = translateLeftAttributeToEdgePattern(left[leftIndex])
+            newPathElement.edgeOperation = EdgeOperation.ADD_TO_PATH
+            returnValue.pattern.add(0, newPathElement)
+            leftIndex--
+        }
+
+        while( rightIndex >= 0 ){
+            val newPathElement = translateAttributeToEdgePattern(right[rightIndex])
+            newPathElement.edgeOperation = EdgeOperation.REMOVE_FROM_PATH
+            returnValue.pattern.add(0, newPathElement)
+            rightIndex--
         }
 
         return returnValue
