@@ -10,11 +10,11 @@ class TestDeleteNodeCommand {
     fun testDeleteNodeCommand() {
         val sourceTree = createArraySource()
         val pathPrefix = Path(
-            listOf(
+            mutableListOf(
                 EdgePattern("database"),
             )
         )
-        val pathSuffix = Path( listOf( EdgePattern("name") ))
+        val pathSuffix = Path( mutableListOf( EdgePattern("name") ))
 
         val command = DeleteNodeCommand(pathPrefix,"test", pathSuffix )
         val targetTree = command.execute(sourceTree)
@@ -26,7 +26,7 @@ class TestDeleteNodeCommand {
     fun testDeleteAtBeginning() {
         val sourceTree = createArraySource()
         val pathPrefix = Path()
-        val pathSuffix = Path( listOf( EdgePattern("test"),EdgePattern("name") ))
+        val pathSuffix = Path( mutableListOf( EdgePattern("test"),EdgePattern("name") ))
 
         val command = DeleteNodeCommand(pathPrefix,"database", pathSuffix )
         val targetTree = command.execute(sourceTree)
@@ -37,7 +37,7 @@ class TestDeleteNodeCommand {
     @Test
     fun testDeleteAtEnd() {
         val sourceTree = createArraySource()
-        val pathPrefix = Path(listOf( EdgePattern("database"), EdgePattern("test")))
+        val pathPrefix = Path(mutableListOf( EdgePattern("database"), EdgePattern("test")))
         val pathSuffix = Path()
 
         val command = DeleteNodeCommand(pathPrefix,"name", pathSuffix )

@@ -2,6 +2,9 @@ package org.lamden.treelang
 
 import org.lamden.treemodel.Node
 
+/**
+ * This class renames the edges of a subtree according to a given path.
+ */
 class RenameSubtreeCommand (private val path: Path) : AbstractCommand() {
     override fun execute(tree: Node): Node {
         val resultTree = Node()

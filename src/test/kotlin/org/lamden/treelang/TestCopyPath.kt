@@ -9,7 +9,7 @@ class TestCopyPath {
     fun testCopy1() {
         val sourceTree = createArraySource()
         val targetPattern = Path(
-            listOf(
+            mutableListOf(
                 EdgePattern("data"),
                 EdgePattern("resources"),
                 EdgePattern("resourceName")

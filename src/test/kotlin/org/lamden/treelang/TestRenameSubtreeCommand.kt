@@ -8,7 +8,7 @@ class TestRenameSubtreeCommand {
     fun testRename() {
         val sourceTree = createArraySource()
         val targetPattern = Path(
-            listOf(
+            mutableListOf(
                 EdgePattern("a"),
                 EdgePattern("b"),
                 EdgePattern("c")

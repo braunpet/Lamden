@@ -9,11 +9,11 @@ class TestInsertNodeCommand {
     fun testInsertNodeCommand() {
         val sourceTree = createArraySource()
         val pathPrefix = Path(
-            listOf(
+            mutableListOf(
                 EdgePattern("database"),
             )
         )
-        val pathSuffix = Path( listOf( EdgePattern("name") ))
+        val pathSuffix = Path( mutableListOf( EdgePattern("name") ))
 
         val command = InsertNodeCommand(pathPrefix,"mysql", pathSuffix )
         val targetTree = command.execute(sourceTree)

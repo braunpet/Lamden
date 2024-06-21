@@ -28,6 +28,10 @@ class Node : AbstractNode() {
         return edges.containsKey(name) && edges[name] is Node
     }
 
+    fun addEdge( name: String, node : Node ) {
+        edges += name to node
+    }
+
     fun edge(name: String): Node {
         if (!edges.containsKey(name)) {
             val node = Node()

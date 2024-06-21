@@ -34,7 +34,7 @@ class TestMergeCommand {
         tree2.edges("tables")[0].edges("columns")[0].value = "column2"
         tree3.edge("database").edge("name").value = "DemoDatabase"
 
-        val path = Path(listOf(
+        val path = Path(mutableListOf(
             EdgePattern("tables").also { it.edgeOperation = EdgeOperation.OVERWRITE },
             EdgePattern("columns").also { it.edgeOperation = EdgeOperation.ADD }
         ))

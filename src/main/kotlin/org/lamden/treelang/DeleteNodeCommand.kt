@@ -21,7 +21,7 @@ class DeleteNodeCommand(private val pathPrefix: Path,
                     executeInternal(
                         nextSourceNode[i],
                         nextTargetNode[i],
-                        Path(path.pattern.drop(1)),
+                        Path(path.pattern.drop(1).toMutableList()),
                         deleteEdge,
                         status
                     )
@@ -30,7 +30,7 @@ class DeleteNodeCommand(private val pathPrefix: Path,
                 executeInternal(
                     source.edge(nextEdgePattern.varNamePattern),
                     target.edge(nextEdgePattern.varNamePattern),
-                    Path(path.pattern.drop(1)),
+                    Path(path.pattern.drop(1).toMutableList()),
                     deleteEdge,
                     status
                 )

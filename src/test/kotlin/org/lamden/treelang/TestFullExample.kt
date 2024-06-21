@@ -15,16 +15,16 @@ class TestFullExample {
 
         val mergeCommand = MergeSubtreesCommand()
 
-        val copyCommand = CopySubtreeCommand(Path(listOf(EdgePattern("b"), EdgePattern("name"))))
+        val copyCommand = CopySubtreeCommand(Path(mutableListOf(EdgePattern("b"), EdgePattern("name"))))
         val tree1 = copyCommand.execute(srcModel)
 
-        val renameCommand = RenameSubtreeCommand(Path(listOf(EdgePattern("g"), EdgePattern("name"))))
+        val renameCommand = RenameSubtreeCommand(Path(mutableListOf(EdgePattern("g"), EdgePattern("name"))))
         val tree2 = renameCommand.execute(tree1)
 
-        val insertCommandF = InsertNodeCommand(Path(), "f", Path(listOf(EdgePattern("g"), EdgePattern("name"))))
+        val insertCommandF = InsertNodeCommand(Path(), "f", Path(mutableListOf(EdgePattern("g"), EdgePattern("name"))))
         val tree3 = insertCommandF.execute(tree2)
 
-        val insertCommandA = InsertNodeCommand(Path(), "a", Path(listOf(EdgePattern("f"),EdgePattern("g"), EdgePattern("name"))))
+        val insertCommandA = InsertNodeCommand(Path(), "a", Path(mutableListOf(EdgePattern("f"),EdgePattern("g"), EdgePattern("name"))))
         val tree4 = insertCommandA.execute(tree3)
 
         val callFunctionUppercase = ExecuteUnaryLeafFunctionCommand { node -> Node().also {it.value = node.value.toString().uppercase() }}

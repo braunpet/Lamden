@@ -1,4 +1,4 @@
 package org.lamden.treelang
 
-class Path(var pattern: List<EdgePattern> = emptyList()) {
+class Path(var pattern: MutableList<EdgePattern> = mutableListOf()) {
 }

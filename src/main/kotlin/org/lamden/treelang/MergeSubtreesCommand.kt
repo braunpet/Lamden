@@ -3,6 +3,10 @@ package org.lamden.treelang
 import org.lamden.treemodel.Node
 import org.lamden.treemodel.NodeCollection
 
+/**
+ * MergeSubtreesCommand merges a subtree into a target tree at a specified path.
+ * The path is optional and if specified it defines if collections are added or overwritten.
+ */
 class MergeSubtreesCommand() : AbstractCommand() {
     var path: Path = Path()
     private var targetTree = Node()

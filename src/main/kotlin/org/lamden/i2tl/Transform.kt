@@ -1,10 +1,7 @@
 package org.lamden.i2tl
 
 import org.lamden.intermediate.*
-import org.lamden.treelang.CopySubtreeCommand
-import org.lamden.treelang.EdgePattern
-import org.lamden.treelang.MergeSubtreesCommand
-import org.lamden.treelang.Path
+import org.lamden.treelang.*
 import org.lamden.treemodel.Node
 
 class Transform {
@@ -22,18 +19,24 @@ class Transform {
 
     private fun executeRule(source: Node, rule: CopyStatement): Node {
         val subtree = copyFromSource(source, rule.right.function.parameters.first().attributeChain)
-        return subtree
+
+        /* Execute the function*/
+        /* TODO */
+
+        /* Now modify the structure of the tree to match to left-hand side */
+        val modifiedSubtree = modifySubtreeStructure(subtree, rule)
+        return modifiedSubtree
     }
 
-    private fun copyFromSource(source: Node, chain: List<RightHandAttribute>): Node {
+    private fun copyFromSource(source: Node, chain: MutableList<RightHandAttribute>): Node {
         val path = translateAttributeChainToPath(chain)
         val command = CopySubtreeCommand(path)
         return command.execute(source)
     }
 
-    private fun translateAttributeChainToPath(chain: List<RightHandAttribute>): Path {
+    private fun translateAttributeChainToPath(chain: MutableList<RightHandAttribute>): Path {
         val returnValue = Path()
-        returnValue.pattern = chain.map { translateAttributeToEdgePattern(it) }
+        returnValue.pattern = chain.map { translateAttributeToEdgePattern(it) }.toMutableList()
         return returnValue
     }
 
@@ -53,6 +56,77 @@ class Transform {
         return when (filterExpression.filterFunction) {
             "firstNameIsPeter" -> { node -> node.value == "Peter" }
             else -> { node -> true }
+        }
+    }
+
+    private fun modifySubtreeStructure(subtree: Node, rule: CopyStatement): Node {
+        val left = rule.left.attributeChain
+        /* Attention: this is a dummy implementation, it must be done on the result of the function call */
+        val right = rule.right.function.parameters.first().attributeChain
+
+        /* The first step is to rename all edges of the subtree according to the left-hand side */
+        /* After the next step, the subtree has still the same depth as the original subtree */
+        val renamedSubtree = renameSubtreeEdges(subtree, left, right)
+
+        /* The second step is to add or delete edges at the root of the subtree */
+        val modifiedSubtree = addOrDeleteEdges(renamedSubtree, left, right)
+
+        return modifiedSubtree
+    }
+
+    private fun renameSubtreeEdges(
+        subtree: Node,
+        left: List<LeftHandAttribute>,
+        right: List<RightHandAttribute>
+    ): Node {
+        val pathToRename = createPathToRename(left, right)
+        val renameSubtreeCommand = RenameSubtreeCommand(pathToRename)
+        return renameSubtreeCommand.execute(subtree)
+    }
+
+    private fun createPathToRename(left: List<LeftHandAttribute>, right: List<RightHandAttribute>): Path {
+        val path = Path()
+        createPathToRenameWithPath(left, right, path)
+        return path
+    }
+
+    private fun createPathToRenameWithPath(left: List<LeftHandAttribute>, right: List<RightHandAttribute>, path: Path) {
+        if (left.size == right.size) {
+            path.pattern.addAll(left.map { translateLeftAttributeToEdgePattern(it) })
+        } else if (left.size < right.size) {
+            path.pattern.add(translateAttributeToEdgePattern(right.first()))
+            createPathToRenameWithPath(left, right.drop(1), path)
+        } else {
+            createPathToRenameWithPath(left.drop(1), right, path)
+        }
+    }
+
+    private fun translateLeftAttributeChainToPath(chain: MutableList<LeftHandAttribute>): Path {
+        val returnValue = Path()
+        returnValue.pattern = chain.map { translateLeftAttributeToEdgePattern(it) }.toMutableList()
+        return returnValue
+    }
+
+    private fun translateLeftAttributeToEdgePattern(attr: LeftHandAttribute): EdgePattern {
+        val returnValue = EdgePattern()
+        returnValue.varNamePattern = attr.attributeName
+        returnValue.isEdgeCollection = attr.isArray
+        return returnValue
+    }
+
+    private fun addOrDeleteEdges(
+        subtree: Node,
+        left: MutableList<LeftHandAttribute>,
+        right: MutableList<RightHandAttribute>
+    ): Node {
+        if (left.size == right.size) {
+            return subtree
+        } else if (left.size < right.size) {
+            val nextSubtree = DeleteFirstNodeCommand().execute(subtree)
+            return addOrDeleteEdges(nextSubtree, left, right.drop(1).toMutableList())
+        } else  {
+            val nextSubtree = addOrDeleteEdges(subtree, left.drop(1).toMutableList(), right)
+            return Node().also { it.addEdge(left.first().attributeName, nextSubtree ) }
         }
     }
 }
