@@ -17,22 +17,35 @@ class RenameSubtreeCommand (private val path: Path) : AbstractCommand() {
         var currentTargetNode = target
 
         if( path.isNotEmpty() ){
-            val allEdgeNamesOfSourceNode = sourceTree.allEdges()
-            if( allEdgeNamesOfSourceNode.size == 1 ) {
-                val sourceEdgeName = allEdgeNamesOfSourceNode[0]
-                if (currentSourceNode.hasCollectionEdge(sourceEdgeName)) {
-                    val currentSourceNodeCollection = currentSourceNode.edges(sourceEdgeName)
-                    val currentTargetNodeCollection = currentTargetNode.edges(path[0].varNamePattern)
-                    for (i in 0 until currentSourceNodeCollection.size()) {
-                        executeInternal(currentSourceNodeCollection[i], currentTargetNodeCollection[i], path.drop(1))
+            val firstPathElement = path[0]
+            if( firstPathElement.edgeOperation == EdgeOperation.ADD_TO_PATH ){
+                currentTargetNode = currentTargetNode.edge(firstPathElement.varNamePattern)
+                executeInternal(sourceTree, currentTargetNode, path.drop(1))
+            } else if( firstPathElement.edgeOperation == EdgeOperation.REMOVE_FROM_PATH ){
+                currentSourceNode = currentSourceNode.edge(firstPathElement.varNamePattern)
+                executeInternal(currentSourceNode, currentTargetNode, path.drop(1))
+            } else {
+                val allEdgeNamesOfSourceNode = sourceTree.allEdges()
+                if (allEdgeNamesOfSourceNode.size == 1) {
+                    val sourceEdgeName = allEdgeNamesOfSourceNode[0]
+                    if (currentSourceNode.hasCollectionEdge(sourceEdgeName)) {
+                        val currentSourceNodeCollection = currentSourceNode.edges(sourceEdgeName)
+                        val currentTargetNodeCollection = currentTargetNode.edges(firstPathElement.varNamePattern)
+                        for (i in 0 until currentSourceNodeCollection.size()) {
+                            executeInternal(
+                                currentSourceNodeCollection[i],
+                                currentTargetNodeCollection[i],
+                                path.drop(1)
+                            )
+                        }
+                    } else {
+                        currentSourceNode = currentSourceNode.edge(sourceEdgeName)
+                        currentTargetNode = currentTargetNode.edge(firstPathElement.varNamePattern)
+                        executeInternal(currentSourceNode, currentTargetNode, path.drop(1))
                     }
                 } else {
-                    currentSourceNode = currentSourceNode.edge(sourceEdgeName)
-                    currentTargetNode = currentTargetNode.edge(path[0].varNamePattern)
-                    executeInternal(currentSourceNode, currentTargetNode, path.drop(1))
+                    throw IllegalArgumentException("Path is not unique in source tree")
                 }
-            } else {
-                throw IllegalArgumentException("Path is not unique in source tree")
             }
         }
 

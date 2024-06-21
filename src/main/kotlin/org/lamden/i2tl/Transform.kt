@@ -37,7 +37,7 @@ class Transform {
     }
 
     private fun translateFunctionToLambda(function: Function): (Node) -> Node {
-        return when( function.functionName ) {
+        return when (function.functionName) {
             "uppercase" -> { node -> Node().also { it.value = node.value.toString().uppercase() } }
             else -> { node -> Node().also { it.value = node.value } }
         }
@@ -79,30 +79,39 @@ class Transform {
         /* Attention: this is a dummy implementation, it must be done on the result of the function call */
         val right = rule.right.function.parameters.first().attributeChain
 
-        /* The first step is to rename all edges of the subtree according to the left-hand side */
-        /* After the next step, the subtree has still the same depth as the original subtree */
-        val renamedSubtree = renameSubtreeEdges(subtree, left, right)
-
-        /* The second step is to add or delete edges at the root of the subtree */
-        val modifiedSubtree = addOrDeleteEdges(renamedSubtree, left, right)
-
-        return modifiedSubtree
-    }
-
-    private fun renameSubtreeEdges(
-        subtree: Node,
-        left: List<LeftHandAttribute>,
-        right: List<RightHandAttribute>
-    ): Node {
         val pathToRename = createPathToRename(left, right)
         val renameSubtreeCommand = RenameSubtreeCommand(pathToRename)
         return renameSubtreeCommand.execute(subtree)
     }
 
     private fun createPathToRename(left: List<LeftHandAttribute>, right: List<RightHandAttribute>): Path {
-        val path = Path()
-        createPathToRenameWithPath(left, right, path)
-        return path
+        val returnValue = Path()
+
+        var leftIndex = left.size - 1
+        var rightIndex = right.size - 1
+
+        while (leftIndex >= 0 && rightIndex >= 0) {
+            val leftAttr = left[leftIndex]
+            val rightAttr = right[rightIndex]
+
+            if (leftAttr.isArray == rightAttr.isArray) {
+                returnValue.pattern.add(0, translateLeftAttributeToEdgePattern(leftAttr))
+                leftIndex--
+                rightIndex--
+            } else if (leftAttr.isArray ) {
+                val newPathElement = translateAttributeToEdgePattern(rightAttr)
+                newPathElement.edgeOperation = EdgeOperation.REMOVE_FROM_PATH
+                returnValue.pattern.add(0, newPathElement)
+                rightIndex--
+            } else {
+                val newPathElement = translateLeftAttributeToEdgePattern(leftAttr)
+                newPathElement.edgeOperation = EdgeOperation.ADD_TO_PATH
+                returnValue.pattern.add(0, newPathElement)
+                leftIndex--
+            }
+        }
+
+        return returnValue
     }
 
     private fun createPathToRenameWithPath(left: List<LeftHandAttribute>, right: List<RightHandAttribute>, path: Path) {
@@ -126,7 +135,8 @@ class Transform {
         val returnValue = EdgePattern()
         returnValue.varNamePattern = attr.attributeName
         returnValue.isEdgeCollection = attr.isArray
-        returnValue.edgeOperation = if ( attr.targetArrayType == TargetArrayType.ADD_ELEMENTS ) EdgeOperation.ADD else EdgeOperation.OVERWRITE
+        returnValue.arrayOperation =
+            if (attr.targetArrayType == TargetArrayType.ADD_ELEMENTS) ArrayOperation.ADD else ArrayOperation.OVERWRITE
         return returnValue
     }
 

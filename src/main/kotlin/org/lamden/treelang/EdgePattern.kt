@@ -6,5 +6,6 @@ class EdgePattern( var varNamePattern : String = "" ) {
     var isEdgeCollection = false
     var numberOfCollectionElements = 1
     var filter : (Node) -> Boolean = {true}
+    var arrayOperation : ArrayOperation = ArrayOperation.NONE
     var edgeOperation : EdgeOperation = EdgeOperation.NONE
 }

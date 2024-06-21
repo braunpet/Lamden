@@ -38,7 +38,7 @@ class MergeSubtreesCommand() : AbstractCommand() {
     }
 
     private fun getNextTargetIndex(path: List<EdgePattern>, nodeCollection: NodeCollection): Int {
-        return if (path.isNotEmpty() && path.first().edgeOperation == EdgeOperation.ADD) {
+        return if (path.isNotEmpty() && path.first().arrayOperation == ArrayOperation.ADD) {
             nodeCollection.size()
         } else {
             0
