@@ -1,5 +1,6 @@
 package org.lamden.transformation
 
+import org.lamden.i2tl.Transform
 import org.lamden.language.Parser
 import org.lamden.treemodel.Node
 import kotlin.test.Test
@@ -8,21 +9,20 @@ import kotlin.test.assertEquals
 class TestArrayFilterAssignment {
     @Test
     fun test1() {
-        var srcModel = createSource()
-        var tgtModel = createTarget()
+        var sourceModel = createSource()
         var parser = Parser();
         var src = """
-            .a[+].lastname = .b[firstnameIsPeter].lastname;
+            .a[+].p.lastname = .b[firstNameIsPeter].lastname;
         """.trimIndent()
         var transformationRules = parser.parse(src)
-        var transformer = Transformer()
-        transformer.transform(srcModel, tgtModel, transformationRules)
+        var transformer = Transform()
+        val targetModel = transformer.transform(sourceModel, transformationRules)
 
         assertEquals(
             "Braun",
-            tgtModel.edges("a")[0].edge("lastname").value
+            targetModel.edges("a")[0].edge("p").edge("lastname").value
         )
-        assertEquals( 1, tgtModel.edges("a").size())
+        assertEquals( 1, targetModel.edges("a").size())
     }
 
     fun createSource(): Node {
@@ -31,10 +31,6 @@ class TestArrayFilterAssignment {
         root.edges("b")[0].edge("lastname").value = "Braun"
         root.edges("b")[1].edge("firstname").value = "Eva"
         root.edges("b")[1].edge("lastname").value = "Schille"
-        return root
-    }
-    fun createTarget(): Node {
-        val root = Node()
         return root
     }
 }

@@ -69,7 +69,7 @@ class Transform {
 
     private fun translateFilterExpression(filterExpression: FilterExpression): (Node) -> Boolean {
         return when (filterExpression.filterFunction) {
-            "firstNameIsPeter" -> { node -> node.value == "Peter" }
+            "firstNameIsPeter" -> { node -> node.edge("firstname").value == "Peter" }
             else -> { node -> true }
         }
     }
