@@ -20,60 +20,117 @@ class Transform {
     }
 
     private fun executeRule(source: Node, rule: CopyStatement): Node {
-        var subtree = Node()
-
-        if( rule.right.isLiteral() ) {
-            subtree = convertLiteralToArtificialTree(rule.right)
-        } else {
-            subtree = copyFromSource(source, rule.right.function.parameters.first().attributeChain)
-        }
-
-        /* Execute the function*/
-        val treeAfterFunctionCall = executeFunctionOnSourceTrees(subtree, rule.right.function)
+        /* Execute the function */
+        val sourceAfterEvaluation = executeRightHandSide(source, rule.right)
 
         /* Now modify the structure of the tree to match to left-hand side */
-        val modifiedSubtree = modifySubtreeStructure(treeAfterFunctionCall, rule)
+        val modifiedSubtree = modifySubtreeStructure(sourceAfterEvaluation, rule)
 
         return modifiedSubtree
     }
 
-    private fun convertLiteralToArtificialTree( rule : RightHandSide) : Node {
-        var returnValue = Node()
-        val literal = rule.function.parameters.first().literalValue
+    private fun executeRightHandSide(source: Node, rightHandSide: RightHandSide): Node {
+        /* Attention: The current implementation is not recursive yet */
 
-        if( literal is Int ) {
-            returnValue.edge("zz").value = literal
-            rule.function.parameters.first().attributeChain.add(RightHandAttribute("zz"))
-        } else if( literal is String ) {
+        /* Call the function and create a new subtree */
+        val subtree = executeFunction(source, rightHandSide.function)
+
+        return subtree
+
+        /* TODO: Create an artificial attribute chain of the right hand side */
+    }
+
+    private fun executeFunction(source: Node, function: Function): Node {
+        val subtrees = convertAllFunctionParametersToSubtrees(source, function)
+
+        return if (subtrees.isEmpty()) {
+            executeFunctionNoParameters(function, source)
+        } else if (subtrees.size == 1) {
+            executeFunctionOneParameter(function, subtrees.first())
+        } else if (subtrees.size == 2) {
+            executeFunctionTwoParameters(function, subtrees)
+        } else {
+            throw IllegalArgumentException("Only functions with 0, 1 or 2 parameters are supported.")
+        }
+    }
+
+    private fun executeFunctionNoParameters(function: Function, source: Node): Node {
+        /* Currently not implemented */
+        return Node()
+    }
+
+    private fun executeFunctionOneParameter(function: Function, subtree: Node): Node {
+        if (isRootFunction(function)) {
+            val command = ExecuteRootFunctionCommand(translateFunctionToLambda1(function))
+            return command.execute(subtree)
+        } else {
+            val command = ExecuteUnaryLeafFunctionCommand(translateFunctionToLambda1(function))
+            return command.execute(subtree)
+        }
+    }
+
+    private fun isRootFunction(function: Function): Boolean {
+        return function.functionName == "size"
+    }
+
+    private fun executeFunctionTwoParameters(function: Function, subtrees: List<Node>): Node {
+        val command = ExecuteBinaryLeafFunctionCommand(subtrees[1], translateFunctionToLambda2(function))
+        return command.execute(subtrees[0])
+    }
+
+    private fun convertAllFunctionParametersToSubtrees(source: Node, function: Function): List<Node> {
+        return function.parameters.map { convertFunctionParameterToSubtree(source, it) }
+    }
+
+    private fun convertFunctionParameterToSubtree(source: Node, parameter: FunctionParameter): Node {
+        return if (parameter.type == FunctionParameterType.LITERAL_VALUE) {
+            convertLiteralToArtificialTree(parameter)
+        } else {
+            copyFromSource(source, parameter)
+        }
+    }
+
+    private fun convertLiteralToArtificialTree(parameter: FunctionParameter): Node {
+        val returnValue = Node()
+        val literal = parameter.literalValue
+
+        if (literal is Int) {
+            //returnValue.edge("hidden").value = literal
+            returnValue.value = literal
+        } else if (literal is String) {
             val literalString = literal as String
             if (literalString.startsWith("[")) {
                 val cleanedLiteral = literalString.removeSurrounding("[", "]")
                 val arrayOfNumbers = cleanedLiteral.split(",").map { it.trim().toInt() }
-                arrayOfNumbers.forEachIndexed { index, element -> returnValue.edges("zz")[index].edge("zz").value = element }
-                rule.function.parameters.first().attributeChain.add(RightHandAttribute("zz",true))
-                rule.function.parameters.first().attributeChain.add(RightHandAttribute("zz",false))
+                arrayOfNumbers.forEachIndexed { index, element ->
+                    returnValue.edges("hidden")[index].edge("hidden").value = element
+                }
             } else {
-                returnValue.edge("zz").value = literal
-                rule.function.parameters.first().attributeChain.add(RightHandAttribute("zz"))
+                returnValue.edge("hidden").value = literal
             }
         }
 
         return returnValue
     }
 
-    private fun executeFunctionOnSourceTrees(source: Node, function: Function): Node {
-        val command = ExecuteUnaryLeafFunctionCommand(translateFunctionToLambda(function))
-        return command.execute(source)
-    }
-
-    private fun translateFunctionToLambda(function: Function): (Node) -> Node {
+    private fun translateFunctionToLambda1(function: Function): (Node) -> Node {
         return when (function.functionName) {
             "uppercase" -> { node -> Node().also { it.value = node.value.toString().uppercase() } }
+            "size" -> { node -> Node().also { it.value = node.allEdges().size } }
             else -> { node -> Node().also { it.value = node.value } }
         }
     }
 
-    private fun copyFromSource(source: Node, chain: MutableList<RightHandAttribute>): Node {
+    private fun translateFunctionToLambda2(function: Function): (Node, Node) -> Node {
+        return when (function.functionName) {
+            "add" -> { node1, node2 -> Node().also { it.value = node1.value as Int + node2.value as Int } }
+            "concat" -> { node1, node2 -> Node().also { it.value = node1.value as String + node2.value as String } }
+            else -> { node1, _ -> Node().also { it.value = node1.value } }
+        }
+    }
+
+    private fun copyFromSource(source: Node, parameter: FunctionParameter): Node {
+        val chain = parameter.attributeChain
         val path = translateAttributeChainToPath(chain)
         val command = CopySubtreeCommand(path)
         return command.execute(source)
@@ -106,12 +163,30 @@ class Transform {
 
     private fun modifySubtreeStructure(subtree: Node, rule: CopyStatement): Node {
         val left = rule.left.attributeChain
-        /* Attention: this is a dummy implementation, it must be done on the result of the function call */
-        val right = rule.right.function.parameters.first().attributeChain
+        val right = createListOfRightHandAttributesFromSubtree(subtree)
 
         val pathToRename = createPathToRename(left, right)
         val renameSubtreeCommand = RenameSubtreeCommand(pathToRename)
         return renameSubtreeCommand.execute(subtree)
+    }
+
+    private fun createListOfRightHandAttributesFromSubtree(subtree: Node): List<RightHandAttribute> {
+        val returnValue = mutableListOf<RightHandAttribute>()
+        createListOfLeftHandAttributesFromSubtreeIter(subtree, returnValue)
+        return returnValue
+    }
+
+    private fun createListOfLeftHandAttributesFromSubtreeIter(subtree: Node, result: MutableList<RightHandAttribute>) {
+        if (subtree.allEdges().isNotEmpty()) {
+            val edgeName = subtree.allEdges().first()
+            if( subtree.hasSimpleEdge( edgeName )) {
+                result.add(RightHandAttribute(edgeName))
+                createListOfLeftHandAttributesFromSubtreeIter(subtree.edge(edgeName), result)
+            } else if ( subtree.hasCollectionEdge(edgeName )){
+                result.add(RightHandAttribute(edgeName, true))
+                createListOfLeftHandAttributesFromSubtreeIter(subtree.edges(edgeName)[0], result)
+            }
+        }
     }
 
     private fun createPathToRename(left: List<LeftHandAttribute>, right: List<RightHandAttribute>): Path {
@@ -128,7 +203,7 @@ class Transform {
                 returnValue.pattern.add(0, translateLeftAttributeToEdgePattern(leftAttr))
                 leftIndex--
                 rightIndex--
-            } else if (leftAttr.isArray ) {
+            } else if (leftAttr.isArray) {
                 val newPathElement = translateAttributeToEdgePattern(rightAttr)
                 newPathElement.edgeOperation = EdgeOperation.REMOVE_FROM_PATH
                 returnValue.pattern.add(0, newPathElement)
@@ -141,14 +216,14 @@ class Transform {
             }
         }
 
-        while( leftIndex >= 0 ){
+        while (leftIndex >= 0) {
             val newPathElement = translateLeftAttributeToEdgePattern(left[leftIndex])
             newPathElement.edgeOperation = EdgeOperation.ADD_TO_PATH
             returnValue.pattern.add(0, newPathElement)
             leftIndex--
         }
 
-        while( rightIndex >= 0 ){
+        while (rightIndex >= 0) {
             val newPathElement = translateAttributeToEdgePattern(right[rightIndex])
             newPathElement.edgeOperation = EdgeOperation.REMOVE_FROM_PATH
             returnValue.pattern.add(0, newPathElement)
@@ -156,17 +231,6 @@ class Transform {
         }
 
         return returnValue
-    }
-
-    private fun createPathToRenameWithPath(left: List<LeftHandAttribute>, right: List<RightHandAttribute>, path: Path) {
-        if (left.size == right.size) {
-            path.pattern.addAll(left.map { translateLeftAttributeToEdgePattern(it) })
-        } else if (left.size < right.size) {
-            path.pattern.add(translateAttributeToEdgePattern(right.first()))
-            createPathToRenameWithPath(left, right.drop(1), path)
-        } else {
-            createPathToRenameWithPath(left.drop(1), right, path)
-        }
     }
 
     private fun translateLeftAttributeChainToPath(chain: MutableList<LeftHandAttribute>): Path {
@@ -182,21 +246,5 @@ class Transform {
         returnValue.arrayOperation =
             if (attr.targetArrayType == TargetArrayType.ADD_ELEMENTS) ArrayOperation.ADD else ArrayOperation.OVERWRITE
         return returnValue
-    }
-
-    private fun addOrDeleteEdges(
-        subtree: Node,
-        left: MutableList<LeftHandAttribute>,
-        right: MutableList<RightHandAttribute>
-    ): Node {
-        if (left.size == right.size) {
-            return subtree
-        } else if (left.size < right.size) {
-            val nextSubtree = DeleteFirstNodeCommand().execute(subtree)
-            return addOrDeleteEdges(nextSubtree, left, right.drop(1).toMutableList())
-        } else {
-            val nextSubtree = addOrDeleteEdges(subtree, left.drop(1).toMutableList(), right)
-            return Node().also { it.addEdge(left.first().attributeName, nextSubtree) }
-        }
     }
 }
