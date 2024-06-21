@@ -20,7 +20,7 @@ class Transform {
     }
 
     private fun executeRule(source: Node, rule: CopyStatement): Node {
-        /* Execute the function */
+        /* Evaluate the function with all parameters */
         val sourceAfterEvaluation = executeRightHandSide(source, rule.right)
 
         /* Now modify the structure of the tree to match to left-hand side */
@@ -30,14 +30,10 @@ class Transform {
     }
 
     private fun executeRightHandSide(source: Node, rightHandSide: RightHandSide): Node {
-        /* Attention: The current implementation is not recursive yet */
+        /* ATTENTION: THE CURRENT IMPLEMENTATION IS NOT RECURSIVE YET */
 
         /* Call the function and create a new subtree */
-        val subtree = executeFunction(source, rightHandSide.function)
-
-        return subtree
-
-        /* TODO: Create an artificial attribute chain of the right hand side */
+        return executeFunction(source, rightHandSide.function)
     }
 
     private fun executeFunction(source: Node, function: Function): Node {
@@ -60,12 +56,12 @@ class Transform {
     }
 
     private fun executeFunctionOneParameter(function: Function, subtree: Node): Node {
-        if (isRootFunction(function)) {
-            val command = ExecuteRootFunctionCommand(translateFunctionToLambda1(function))
-            return command.execute(subtree)
+        val f = translateFunctionToLambda1(function)
+
+        return if (isRootFunction(function)) {
+            ExecuteRootFunctionCommand(f).execute(subtree)
         } else {
-            val command = ExecuteUnaryLeafFunctionCommand(translateFunctionToLambda1(function))
-            return command.execute(subtree)
+            ExecuteUnaryLeafFunctionCommand(f).execute(subtree)
         }
     }
 
@@ -74,8 +70,10 @@ class Transform {
     }
 
     private fun executeFunctionTwoParameters(function: Function, subtrees: List<Node>): Node {
-        val command = ExecuteBinaryLeafFunctionCommand(subtrees[1], translateFunctionToLambda2(function))
-        return command.execute(subtrees[0])
+        return ExecuteBinaryLeafFunctionCommand(
+            subtrees[1],
+            translateFunctionToLambda2(function)
+        ).execute(subtrees[0])
     }
 
     private fun convertAllFunctionParametersToSubtrees(source: Node, function: Function): List<Node> {
@@ -95,7 +93,6 @@ class Transform {
         val literal = parameter.literalValue
 
         if (literal is Int) {
-            //returnValue.edge("hidden").value = literal
             returnValue.value = literal
         } else if (literal is String) {
             val literalString = literal as String
@@ -179,10 +176,10 @@ class Transform {
     private fun createListOfLeftHandAttributesFromSubtreeIter(subtree: Node, result: MutableList<RightHandAttribute>) {
         if (subtree.allEdges().isNotEmpty()) {
             val edgeName = subtree.allEdges().first()
-            if( subtree.hasSimpleEdge( edgeName )) {
+            if (subtree.hasSimpleEdge(edgeName)) {
                 result.add(RightHandAttribute(edgeName))
                 createListOfLeftHandAttributesFromSubtreeIter(subtree.edge(edgeName), result)
-            } else if ( subtree.hasCollectionEdge(edgeName )){
+            } else if (subtree.hasCollectionEdge(edgeName)) {
                 result.add(RightHandAttribute(edgeName, true))
                 createListOfLeftHandAttributesFromSubtreeIter(subtree.edges(edgeName)[0], result)
             }
