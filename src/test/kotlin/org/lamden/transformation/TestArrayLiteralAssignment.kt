@@ -13,7 +13,7 @@ class TestArrayLiteralAssignment {
         var parser = Parser();
         var src = """
             .a[+].dbname = .b[*].name;
-            .a[=].number = 42;
+            .a[=].number = [42,42,42];
         """.trimIndent()
         var transformationRules = parser.parse(src)
         var transformer = Transform()

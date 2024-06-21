@@ -186,14 +186,14 @@ class MyLamdenVisitor : LamdenBaseListener()
         }
 
         this.collectingLiteralValuesLevel++
-        this.collectionLiteralValue.append("mutableListOf(")
+        this.collectionLiteralValue.append("[")
         this.isFirstLiteralValueInCollection[this.collectingLiteralValuesLevel] = true
     }
 
     override fun exitCollectionliteral(ctx: LamdenParser.CollectionliteralContext?)
     {
         this.collectingLiteralValuesLevel--
-        this.collectionLiteralValue.append(")")
+        this.collectionLiteralValue.append("]")
 
         if (collectingLiteralValuesLevel == 0)
         {

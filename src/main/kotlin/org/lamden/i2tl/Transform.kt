@@ -23,8 +23,7 @@ class Transform {
         var subtree = Node()
 
         if( rule.right.isLiteral() ) {
-            subtree.edge("foo").value = rule.right.function.parameters.first().literalValue
-            rule.right.function.parameters.first().attributeChain.add(RightHandAttribute("foo", false))
+            subtree = convertLiteralToArtificialTree(rule.right)
         } else {
             subtree = copyFromSource(source, rule.right.function.parameters.first().attributeChain)
         }
@@ -36,6 +35,30 @@ class Transform {
         val modifiedSubtree = modifySubtreeStructure(treeAfterFunctionCall, rule)
 
         return modifiedSubtree
+    }
+
+    private fun convertLiteralToArtificialTree( rule : RightHandSide) : Node {
+        var returnValue = Node()
+        val literal = rule.function.parameters.first().literalValue
+
+        if( literal is Int ) {
+            returnValue.edge("zz").value = literal
+            rule.function.parameters.first().attributeChain.add(RightHandAttribute("zz"))
+        } else if( literal is String ) {
+            val literalString = literal as String
+            if (literalString.startsWith("[")) {
+                val cleanedLiteral = literalString.removeSurrounding("[", "]")
+                val arrayOfNumbers = cleanedLiteral.split(",").map { it.trim().toInt() }
+                arrayOfNumbers.forEachIndexed { index, element -> returnValue.edges("zz")[index].edge("zz").value = element }
+                rule.function.parameters.first().attributeChain.add(RightHandAttribute("zz",true))
+                rule.function.parameters.first().attributeChain.add(RightHandAttribute("zz",false))
+            } else {
+                returnValue.edge("zz").value = literal
+                rule.function.parameters.first().attributeChain.add(RightHandAttribute("zz"))
+            }
+        }
+
+        return returnValue
     }
 
     private fun executeFunctionOnSourceTrees(source: Node, function: Function): Node {
