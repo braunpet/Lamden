@@ -1,5 +1,6 @@
 package org.lamden.transformation
 
+import org.lamden.i2tl.Transform
 import org.lamden.language.Parser
 import org.lamden.treemodel.Node
 import kotlin.test.Test
@@ -8,23 +9,22 @@ import kotlin.test.assertEquals
 class TestTwoDimArrayAssignment {
     @Test
     fun test1() {
-        var srcModel = createSource()
-        var tgtModel = createTarget()
+        var sourceModel = createSource()
         var parser = Parser();
         var src = """
             .a[+].b.x[+].name = .b[*].y[*].name;
         """.trimIndent()
         var transformationRules = parser.parse(src)
-        var transformer = Transformer()
-        transformer.transform(srcModel, tgtModel, transformationRules)
+        var transformer = Transform()
+        val targetModel = transformer.transform(sourceModel, transformationRules)
 
         assertEquals(
-            srcModel.edges("b")[0].edges("y")[0].edge("name").value,
-            tgtModel.edges("a")[0].edge("b").edges("x")[0].edge("name").value
+            sourceModel.edges("b")[0].edges("y")[0].edge("name").value,
+            targetModel.edges("a")[0].edge("b").edges("x")[0].edge("name").value
         )
         assertEquals(
-            srcModel.edges("b")[0].edges("y")[1].edge("name").value,
-            tgtModel.edges("a")[0].edge("b").edges("x")[1].edge("name").value
+            sourceModel.edges("b")[0].edges("y")[1].edge("name").value,
+            targetModel.edges("a")[0].edge("b").edges("x")[1].edge("name").value
         )
     }
 
@@ -32,10 +32,6 @@ class TestTwoDimArrayAssignment {
         val root = Node()
         root.edges("b")[0].edges("y")[0].edge("name").value = "DemoDatabase1"
         root.edges("b")[0].edges("y")[1].edge("name").value = "DemoDatabase2"
-        return root
-    }
-    fun createTarget(): Node {
-        val root = Node()
         return root
     }
 }

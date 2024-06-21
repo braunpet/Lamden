@@ -1,6 +1,7 @@
 package org.lamden.i2tl
 
 import org.lamden.intermediate.*
+import org.lamden.intermediate.Function
 import org.lamden.treelang.*
 import org.lamden.treemodel.Node
 
@@ -11,6 +12,7 @@ class Transform {
 
         for (rule in rules.copyStatements) {
             val intermediateResult = executeRule(source, rule)
+            merger.path = translateLeftAttributeChainToPath(rule.left.attributeChain)
             result = merger.execute(intermediateResult)
         }
 
@@ -21,11 +23,24 @@ class Transform {
         val subtree = copyFromSource(source, rule.right.function.parameters.first().attributeChain)
 
         /* Execute the function*/
-        /* TODO */
+        val treeAfterFunctionCall = executeFunctionOnSourceTrees(subtree, rule.right.function)
 
         /* Now modify the structure of the tree to match to left-hand side */
-        val modifiedSubtree = modifySubtreeStructure(subtree, rule)
+        val modifiedSubtree = modifySubtreeStructure(treeAfterFunctionCall, rule)
+
         return modifiedSubtree
+    }
+
+    private fun executeFunctionOnSourceTrees(source: Node, function: Function): Node {
+        val command = ExecuteUnaryLeafFunctionCommand(translateFunctionToLambda(function))
+        return command.execute(source)
+    }
+
+    private fun translateFunctionToLambda(function: Function): (Node) -> Node {
+        return when( function.functionName ) {
+            "uppercase" -> { node -> Node().also { it.value = node.value.toString().uppercase() } }
+            else -> { node -> Node().also { it.value = node.value } }
+        }
     }
 
     private fun copyFromSource(source: Node, chain: MutableList<RightHandAttribute>): Node {
@@ -111,6 +126,7 @@ class Transform {
         val returnValue = EdgePattern()
         returnValue.varNamePattern = attr.attributeName
         returnValue.isEdgeCollection = attr.isArray
+        returnValue.edgeOperation = if ( attr.targetArrayType == TargetArrayType.ADD_ELEMENTS ) EdgeOperation.ADD else EdgeOperation.OVERWRITE
         return returnValue
     }
 
@@ -124,9 +140,9 @@ class Transform {
         } else if (left.size < right.size) {
             val nextSubtree = DeleteFirstNodeCommand().execute(subtree)
             return addOrDeleteEdges(nextSubtree, left, right.drop(1).toMutableList())
-        } else  {
+        } else {
             val nextSubtree = addOrDeleteEdges(subtree, left.drop(1).toMutableList(), right)
-            return Node().also { it.addEdge(left.first().attributeName, nextSubtree ) }
+            return Node().also { it.addEdge(left.first().attributeName, nextSubtree) }
         }
     }
 }

@@ -43,6 +43,5 @@ class MergeSubtreesCommand() : AbstractCommand() {
         } else {
             0
         }
-
     }
 }
