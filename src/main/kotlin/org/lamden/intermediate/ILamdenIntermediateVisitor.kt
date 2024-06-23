@@ -1,6 +1,5 @@
 package org.lamden.intermediate
 
-import de.fhws.applab.blackburn.lamden.intermediate.*
 import org.lamden.intermediate.IVisitor
 
 

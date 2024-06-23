@@ -6,16 +6,11 @@ class TestLamdenParser {
 
     @Test
     fun testParser1() {
-        var parser = Parser();
-        var src = """
-            package de.test
-            import demo
-            source src
-            target tgt
-            class FirstDemo
-            .a.name = .b.name
+        val parser = Parser();
+        val src = """
+            .a.name = f(a(.b.n,5),.c.e);
         """.trimIndent()
-        var transformationRules = parser.parse(src)
+        val transformationRules = parser.parse(src)
         print(transformationRules)
     }
 }

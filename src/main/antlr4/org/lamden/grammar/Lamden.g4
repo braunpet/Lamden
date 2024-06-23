@@ -22,7 +22,7 @@ collectionliteral: ARR_LEFT literalvalue (COMMA literalvalue)* ARR_RIGHT;
 
 rightattributchain: rightattribut+;
 
-righthdsfunction : functionName FUNCTION_LEFT rightattributchain (COMMA rightattributchain )* FUNCTION_RIGHT;
+righthdsfunction : functionName FUNCTION_LEFT righthds (COMMA righthds )* FUNCTION_RIGHT;
 
 functionName : IDENTIFIER;
 

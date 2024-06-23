@@ -3,6 +3,7 @@ package org.lamden.language
 import org.lamden.grammar.LamdenBaseListener
 import org.lamden.grammar.LamdenParser
 import org.lamden.intermediate.*
+import org.lamden.intermediate.Function
 
 
 class MyLamdenVisitor : LamdenBaseListener()
@@ -11,12 +12,20 @@ class MyLamdenVisitor : LamdenBaseListener()
     private var currentCopyStatement = CopyStatement()
     private var currentLeftHandAttribute = LeftHandAttribute("")
     private var currentRightHandAttribute = RightHandAttribute("")
+    private var currentFunction = Function()
+    private var functionStack = mutableListOf<Function>()
+    private var functionParameterStack = mutableListOf<FunctionParameter>()
     private var currentFunctionParameter = FunctionParameter()
     private var collectionLiteralValue = StringBuilder()
     private var collectingLiteralValuesLevel = 0
     private var isFirstLiteralValueInCollection = mutableMapOf<Int, Boolean>()
     private var inFilterExpression = false
 
+
+    override fun enterCopystmt(ctx: LamdenParser.CopystmtContext?) {
+        this.currentCopyStatement.right.function.functionName = "id"
+        this.currentFunction = this.currentCopyStatement.right.function
+    }
 
     override fun exitCopystmt(ctx: LamdenParser.CopystmtContext?)
     {
@@ -52,14 +61,32 @@ class MyLamdenVisitor : LamdenBaseListener()
 
     override fun enterRighthds(ctx: LamdenParser.RighthdsContext?)
     {
-        this.currentCopyStatement.right.function.functionName = "id"
+        this.functionParameterStack.add( this.currentFunctionParameter )
+        this.currentFunctionParameter = FunctionParameter()
+    }
+
+    override fun exitRighthds(ctx: LamdenParser.RighthdsContext?)
+    {
+        this.currentFunction.parameters.add(currentFunctionParameter)
+        this.currentFunctionParameter = this.functionParameterStack.removeLast()
+    }
+
+    override fun enterRighthdsfunction(ctx: LamdenParser.RighthdsfunctionContext?) {
+        this.functionStack.add(this.currentFunction)
+        this.currentFunction = Function()
+    }
+
+    override fun exitRighthdsfunction(ctx: LamdenParser.RighthdsfunctionContext?) {
+        this.currentFunctionParameter.function = this.currentFunction
+        this.currentFunctionParameter.type = FunctionParameterType.FUNCTION
+        this.currentFunction = this.functionStack.removeLast()
     }
 
     override fun enterFunctionName(ctx: LamdenParser.FunctionNameContext?)
     {
         if (inFilterExpression == false)
         {
-            this.currentCopyStatement.right.function.functionName = ctx?.IDENTIFIER().toString()
+            this.currentFunction.functionName = ctx?.IDENTIFIER().toString()
         } else
         {
             this.currentRightHandAttribute.sourceArrayFilterExpression.filterFunction = ctx?.IDENTIFIER().toString()
@@ -69,24 +96,17 @@ class MyLamdenVisitor : LamdenBaseListener()
 
     override fun enterRightattributchain(ctx: LamdenParser.RightattributchainContext?)
     {
+        this.currentFunctionParameter.type = FunctionParameterType.ATTRIBUTE_CHAIN
     }
 
     override fun exitRightattributchain(ctx: LamdenParser.RightattributchainContext?)
     {
-        this.currentCopyStatement.right.function.parameters.add(currentFunctionParameter)
-        this.currentFunctionParameter = FunctionParameter()
     }
 
     override fun enterRightattribut(ctx: LamdenParser.RightattributContext?)
     {
         this.currentRightHandAttribute = RightHandAttribute(attrName(ctx?.attrname()?.ATTRIBUT().toString()))
-    }
-
-    override fun exitRightattribut(ctx: LamdenParser.RightattributContext?)
-    {
-        this.currentFunctionParameter.type = FunctionParameterType.ATTRIBUTE_CHAIN
         this.currentFunctionParameter.attributeChain.add(this.currentRightHandAttribute)
-        this.currentRightHandAttribute = RightHandAttribute("")
     }
 
     override fun enterRightattrarray(ctx: LamdenParser.RightattrarrayContext?)
@@ -114,7 +134,6 @@ class MyLamdenVisitor : LamdenBaseListener()
         this.inFilterExpression = false
     }
 
-
     override fun enterAttrname(ctx: LamdenParser.AttrnameContext?)
     {
         if (this.inFilterExpression == true)
@@ -136,8 +155,7 @@ class MyLamdenVisitor : LamdenBaseListener()
         if (this.collectingLiteralValuesLevel == 0)
         {
             this.currentFunctionParameter.literalValue = ctx?.NUMBER().toString().toInt()
-            this.currentCopyStatement.right.function.parameters.add(currentFunctionParameter)
-            this.currentFunctionParameter = FunctionParameter()
+            this.currentFunctionParameter.type = FunctionParameterType.LITERAL_VALUE
         } else
         {
             if (this.isFirstLiteralValueInCollection[this.collectingLiteralValuesLevel] == false)
@@ -160,7 +178,7 @@ class MyLamdenVisitor : LamdenBaseListener()
         {
             this.currentFunctionParameter.literalValue = ctx?.TEXT().toString().trim('\"')
             this.currentCopyStatement.right.function.parameters.add(currentFunctionParameter)
-            this.currentFunctionParameter = FunctionParameter()
+            this.currentFunctionParameter.type = FunctionParameterType.LITERAL_VALUE
         } else
         {
             if (this.isFirstLiteralValueInCollection[this.collectingLiteralValuesLevel] == false)
