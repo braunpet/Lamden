@@ -215,9 +215,8 @@ class MyLamdenVisitor : LamdenBaseListener()
         if (collectingLiteralValuesLevel == 0)
         {
             this.currentFunctionParameter.literalValue = this.collectionLiteralValue.toString()
-            this.currentCopyStatement.right.function.parameters.add(currentFunctionParameter)
+            this.currentFunctionParameter.type = FunctionParameterType.LITERAL_VALUE
             this.collectionLiteralValue.clear()
-            this.currentFunctionParameter = FunctionParameter()
         }
     }
 
