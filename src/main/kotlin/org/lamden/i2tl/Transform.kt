@@ -30,8 +30,6 @@ class Transform {
     }
 
     private fun executeRightHandSide(source: Node, rightHandSide: RightHandSide): Node {
-        /* ATTENTION: THE CURRENT IMPLEMENTATION IS NOT RECURSIVE YET */
-
         /* Call the function and create a new subtree */
         return executeFunction(source, rightHandSide.function)
     }
@@ -81,16 +79,15 @@ class Transform {
     }
 
     private fun convertFunctionParameterToSubtree(source: Node, parameter: FunctionParameter): Node {
-        return if (parameter.type == FunctionParameterType.LITERAL_VALUE) {
-            convertLiteralToArtificialTree(parameter)
-        } else {
-            copyFromSource(source, parameter)
+        return when (parameter.type) {
+            FunctionParameterType.LITERAL_VALUE -> convertLiteralToArtificialTree(parameter.literalValue)
+            FunctionParameterType.ATTRIBUTE_CHAIN -> copyFromSource(source, parameter.attributeChain)
+            else -> executeFunction(source, parameter.function)
         }
     }
 
-    private fun convertLiteralToArtificialTree(parameter: FunctionParameter): Node {
+    private fun convertLiteralToArtificialTree(literal: Any): Node {
         val returnValue = Node()
-        val literal = parameter.literalValue
 
         if (literal is Int) {
             returnValue.value = literal
@@ -114,6 +111,7 @@ class Transform {
         return when (function.functionName) {
             "uppercase" -> { node -> Node().also { it.value = node.value.toString().uppercase() } }
             "size" -> { node -> Node().also { it.value = node.allEdges().size } }
+            "foo" -> { node -> Node().also { it.value = node.value.toString() + "Foo" } }
             else -> { node -> Node().also { it.value = node.value } }
         }
     }
@@ -126,8 +124,7 @@ class Transform {
         }
     }
 
-    private fun copyFromSource(source: Node, parameter: FunctionParameter): Node {
-        val chain = parameter.attributeChain
+    private fun copyFromSource(source: Node, chain : MutableList<RightHandAttribute>): Node {
         val path = translateAttributeChainToPath(chain)
         val command = CopySubtreeCommand(path)
         return command.execute(source)

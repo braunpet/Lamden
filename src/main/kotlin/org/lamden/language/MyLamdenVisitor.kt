@@ -177,7 +177,6 @@ class MyLamdenVisitor : LamdenBaseListener()
         if (this.collectingLiteralValuesLevel == 0)
         {
             this.currentFunctionParameter.literalValue = ctx?.TEXT().toString().trim('\"')
-            this.currentCopyStatement.right.function.parameters.add(currentFunctionParameter)
             this.currentFunctionParameter.type = FunctionParameterType.LITERAL_VALUE
         } else
         {
