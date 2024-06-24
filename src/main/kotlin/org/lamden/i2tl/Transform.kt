@@ -111,6 +111,7 @@ class Transform {
         return when (function.functionName) {
             "uppercase" -> { node -> Node().also { it.value = node.value.toString().uppercase() } }
             "size" -> { node -> Node().also { it.value = node.allEdges().size } }
+            "fooNumber" -> { node -> Node().also { it.value = node.value as Int + 42 } }
             "foo" -> { node -> Node().also { it.value = node.value.toString() + "Foo" } }
             else -> { node -> Node().also { it.value = node.value } }
         }
