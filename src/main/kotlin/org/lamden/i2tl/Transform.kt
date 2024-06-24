@@ -54,17 +54,13 @@ class Transform {
     }
 
     private fun executeFunctionOneParameter(function: Function, subtree: Node): Node {
-        val f = translateFunctionToLambda1(function)
-
-        return if (isRootFunction(function)) {
-            ExecuteRootFunctionCommand(f).execute(subtree)
-        } else {
-            ExecuteUnaryLeafFunctionCommand(f).execute(subtree)
+        return when( function.functionName ) {
+            "size" -> ExecuteSizeFunctionCommand().execute(subtree)
+            else -> {
+                val f = translateFunctionToLambda1(function)
+                ExecuteUnaryLeafFunctionCommand(f).execute(subtree)
+            }
         }
-    }
-
-    private fun isRootFunction(function: Function): Boolean {
-        return function.functionName == "size"
     }
 
     private fun executeFunctionTwoParameters(function: Function, subtrees: List<Node>): Node {
@@ -110,7 +106,6 @@ class Transform {
     private fun translateFunctionToLambda1(function: Function): (Node) -> Node {
         return when (function.functionName) {
             "uppercase" -> { node -> Node().also { it.value = node.value.toString().uppercase() } }
-            "size" -> { node -> Node().also { it.value = node.allEdges().size } }
             "fooNumber" -> { node -> Node().also { it.value = node.value as Int + 42 } }
             "foo" -> { node -> Node().also { it.value = node.value.toString() + "Foo" } }
             else -> { node -> Node().also { it.value = node.value } }

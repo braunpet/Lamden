@@ -39,9 +39,9 @@ class RenameSubtreeCommand (private val path: Path) : AbstractCommand() {
                             )
                         }
                     } else {
-                        currentSourceNode = currentSourceNode.edge(sourceEdgeName)
-                        currentTargetNode = currentTargetNode.edge(firstPathElement.varNamePattern)
-                        executeInternal(currentSourceNode, currentTargetNode, path.drop(1))
+                        val nextSourceNode = currentSourceNode.edge(sourceEdgeName)
+                        val nextTargetNode = currentTargetNode.edge(firstPathElement.varNamePattern)
+                        executeInternal(nextSourceNode, nextTargetNode, path.drop(1))
                     }
                 } else {
                     throw IllegalArgumentException("Path is not unique in source tree")

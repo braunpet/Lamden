@@ -37,7 +37,7 @@ class CopySubtreeCommand(private val path: Path) : AbstractCommand() {
                     executeInternal(currentSourceNode, currentTargetNode, path.drop(1))
                 }
             } else {
-                throw IllegalArgumentException("Edge ${edge.varNamePattern} not found in source tree")
+                //throw IllegalArgumentException("Edge ${edge.varNamePattern} not found in source tree")
             }
         }
 
