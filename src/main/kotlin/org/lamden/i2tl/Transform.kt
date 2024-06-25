@@ -54,7 +54,7 @@ class Transform {
     }
 
     private fun executeFunctionOneParameter(function: Function, subtree: Node): Node {
-        return when( function.functionName ) {
+        return when (function.functionName) {
             "size" -> ExecuteSizeFunctionCommand().execute(subtree)
             else -> {
                 val f = translateFunctionToLambda1(function)
@@ -120,7 +120,7 @@ class Transform {
         }
     }
 
-    private fun copyFromSource(source: Node, chain : MutableList<RightHandAttribute>): Node {
+    private fun copyFromSource(source: Node, chain: MutableList<RightHandAttribute>): Node {
         val path = translateAttributeChainToPath(chain)
         val command = CopySubtreeCommand(path)
         return command.execute(source)
@@ -145,10 +145,32 @@ class Transform {
     }
 
     private fun translateFilterExpression(filterExpression: FilterExpression): (Node) -> Boolean {
-        return when (filterExpression.filterFunction) {
-            "firstNameIsPeter" -> { node -> node.edge("firstname").value == "Peter" }
-            else -> { node -> true }
+        return genericFilterFunction(filterExpression)
+    }
+
+    private fun genericFilterFunction(filterExpression: FilterExpression): (Node) -> Boolean {
+        return { node ->
+            val leftOp = getOperandValue(filterExpression.leftOperand, node)
+            val rightOp = getOperandValue(filterExpression.rightOperand, node)
+
+            when (filterExpression.operator) {
+                ComparisonOperator.EQUAL -> leftOp == rightOp
+                ComparisonOperator.NOT_EQUAL -> leftOp != rightOp
+                else -> false
+            }
         }
+    }
+
+    private fun getOperandValue(operand: FilterOperand, node: Node): Any? {
+        return when (operand.type) {
+            OperandType.NUMBER -> operand.number
+            OperandType.TEXT -> operand.text
+            OperandType.ATTRIBUTE -> getNodeValue(node, operand.attributeName)
+        }
+    }
+
+    private fun getNodeValue(node: Node, edgeName: String): Any? {
+        return node.edge(edgeName).value
     }
 
     private fun modifySubtreeStructure(subtree: Node, rule: CopyStatement): Node {
