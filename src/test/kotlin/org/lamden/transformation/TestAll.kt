@@ -26,6 +26,7 @@ class TestAll {
             .c[=].s = concat(.b[*].name, .b[*].suffix);
             .d.size = size(.b[*].name);
             .e.ad1[+].m.n.ad2[+].theType = .c[*].col[*].type;
+            .f.a[+].b[+].t = .c[*].col[.type == "Type00"].type;
         """.trimIndent()
         var transformationRules = parser.parse(src)
         var transformer = Transform()
@@ -51,6 +52,7 @@ class TestAll {
         assertEquals( "DemoDatabase3Suffix3", targetModel.edges("c")[2].edge("s").value )
         assertEquals( 3, targetModel.edge("d").edge("size").value )
         assertEquals( "Type00", targetModel.edge("e").edges("ad1")[0].edge("m").edge("n").edges("ad2")[0].edge("theType").value)
+        assertEquals( "Type00", targetModel.edge("f").edges("a")[0].edges("b")[0].edge("t").value)
     }
 
     fun createSource(): Node {
