@@ -16,6 +16,8 @@ class MyLamdenVisitor : LamdenBaseListener()
     private var functionStack = mutableListOf<Function>()
     private var functionParameterStack = mutableListOf<FunctionParameter>()
     private var currentFunctionParameter = FunctionParameter()
+    private var currentFilterExpression = FilterExpression()
+    private var nextOperandLeft = true
     private var collectionLiteralValue = StringBuilder()
     private var collectingLiteralValuesLevel = 0
     private var isFirstLiteralValueInCollection = mutableMapOf<Int, Boolean>()
@@ -127,6 +129,33 @@ class MyLamdenVisitor : LamdenBaseListener()
             this.currentRightHandAttribute.sourceArrayFilterType = ArrayFilterType.EXPRESSION
             this.inFilterExpression = true
         }
+    }
+
+    override fun enterFilterExpr(ctx: LamdenParser.FilterExprContext?) {
+        val operatorAsString = ctx?.comparisonOp()?.text
+        val operator = ComparisonOperator.fromValue(operatorAsString!!)
+        currentFilterExpression.operator = operator!!
+
+        val op1 = ctx?.operand(0)
+        val op2 = ctx?.operand(1)
+
+        currentFilterExpression.leftOperand = createFilterOperand(op1)
+        currentFilterExpression.rightOperand = createFilterOperand(op2)
+    }
+
+    private fun createFilterOperand( ctx : LamdenParser.OperandContext? ): FilterOperand {
+        val returnValue = FilterOperand()
+
+        if( ctx?.NUMBER() != null ){
+           returnValue.number = ctx.NUMBER().toString().toInt()
+        } else if( ctx?.TEXT() != null ) {
+            returnValue.text = ctx.TEXT().toString().trim('\"')
+        } else {
+            val attributeName = ctx?.variable()?.ATTRIBUT().toString()
+            returnValue.attributeName = attrName(attributeName)
+        }
+
+        return returnValue
     }
 
     override fun exitRightarraytype(ctx: LamdenParser.RightarraytypeContext?)

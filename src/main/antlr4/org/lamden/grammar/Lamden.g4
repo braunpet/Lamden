@@ -40,7 +40,22 @@ rightattrarray: ARR_LEFT rightarraytype ARR_RIGHT;
 
 rightarraytype: filterExpr | STAR | LAST;
 
-filterExpr: functionName ( FUNCTION_LEFT attrname+ FUNCTION_RIGHT )?;
+//filterExpr: functionName ( FUNCTION_LEFT attrname+ FUNCTION_RIGHT )?;
+
+filterExpr: operand comparisonOp operand;
+
+operand :   NUMBER |   TEXT |   variable ;
+
+variable :   ATTRIBUT ;
+
+comparisonOp
+    :   '=='
+    |   '!='
+    |   '<'
+    |   '<='
+    |   '>'
+    |   '>='
+    ;
 
 COMMA: ',';
 

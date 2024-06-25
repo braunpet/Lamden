@@ -12,7 +12,7 @@ class TestArrayFilterAssignment {
         var sourceModel = createSource()
         var parser = Parser();
         var src = """
-            .a[+].p.lastname = .b[firstNameIsPeter].lastname;
+            .a[+].p.lastname = .b[.firstname == "Peter"].lastname;
         """.trimIndent()
         var transformationRules = parser.parse(src)
         var transformer = Transform()

@@ -25,7 +25,7 @@ class TestAll {
             .c[=].n = [1,2,3];
             .c[=].s = concat(.b[*].name, .b[*].suffix);
             .d.size = size(.b[*].name);
-              .e.ad1[+].m.n.ad2[+].theType = .c[*].col[*].type;
+            .e.ad1[+].m.n.ad2[+].theType = .c[*].col[*].type;
         """.trimIndent()
         var transformationRules = parser.parse(src)
         var transformer = Transform()
