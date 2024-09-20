@@ -108,6 +108,7 @@ class Transform {
             "uppercase" -> { node -> Node().also { it.value = node.value.toString().uppercase() } }
             "fooNumber" -> { node -> Node().also { it.value = node.value as Int + 42 } }
             "foo" -> { node -> Node().also { it.value = node.value.toString() + "Foo" } }
+            "split" -> { node -> Node().also { it.value = node.value.toString().split(',') }}
             else -> { node -> Node().also { it.value = node.value } }
         }
     }

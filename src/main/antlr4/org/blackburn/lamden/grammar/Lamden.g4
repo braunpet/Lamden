@@ -89,7 +89,7 @@ IDENTIFIER: [a-zA-Z] [a-zA-Z0-9]* ;
 
 FULL_CLASSNAME : IDENTIFIER ( '.' IDENTIFIER )* ('.*')?;
 
-ATTRIBUT: '.' ('a' .. 'z' ) (('a' .. 'z' ) | ('A' .. 'Z' ) | ('0' .. '9'))* ;
+ATTRIBUT: '.' ('_')? ('a' .. 'z' ) (('a' .. 'z' ) | ('A' .. 'Z' ) | ('0' .. '9'))* ;
 
 NUMBER : ('0' .. '9') + ('.' ('0' .. '9') +)? ;
 

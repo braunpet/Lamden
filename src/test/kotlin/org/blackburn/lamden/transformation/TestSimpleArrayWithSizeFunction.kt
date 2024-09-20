@@ -1,7 +1,6 @@
 package org.blackburn.lamden.transformation
 
-import org.blackburn.lamden.i2tl.Transform
-import org.blackburn.lamden.language.Parser
+import org.blackburn.lamden.language.MyLamdenParser
 import org.blackburn.lamden.treemodel.Node
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,7 +9,7 @@ class TestSimpleArrayWithSizeFunction {
     @Test
     fun test1() {
         var sourceModel = createSource()
-        var parser = Parser();
+        var parser = MyLamdenParser();
         var src = """
             .a.x.y.z.groesse = size(.b[*].name);
         """.trimIndent()

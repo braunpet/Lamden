@@ -1,7 +1,6 @@
 package org.blackburn.lamden.transformation
 
-import org.blackburn.lamden.i2tl.Transform
-import org.blackburn.lamden.language.Parser
+import org.blackburn.lamden.language.MyLamdenParser
 import org.blackburn.lamden.treemodel.Node
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,7 +9,7 @@ class TestSimpleAssignment {
     @Test
     fun test1() {
         val sourceModel = createSource()
-        val parser = Parser();
+        val parser = MyLamdenParser();
         val sourceCode = """.a.f.g.name = uppercase(.b.name); """.trimIndent()
         val transformationRules = parser.parse(sourceCode)
         val transformer = org.blackburn.lamden.i2tl.Transform()

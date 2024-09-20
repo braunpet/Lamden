@@ -50,17 +50,17 @@ class Node : AbstractNode() {
         return edges[name]!! as NodeCollection
     }
 
-    fun toMap(): Map<String, Any?> {
-        val map = mutableMapOf<String, Any?>()
+    fun toMap(): Map<String, Any> {
+        val map = mutableMapOf<String, Any>()
         edges.forEach { (key, value) ->
             if( value is Node ) {
                 if( value.isLeaf() ) {
-                    map[key] = value.value
+                    map[key] = value.value as Any
                 } else {
                     map[key] = value.toMap()
                 }
             } else if( value is NodeCollection ) {
-                val collection = mutableListOf<Map<String, Any?>>()
+                val collection = mutableListOf<Map<String, Any>>()
                 for( i in 0 until value.size() ) {
                     collection.add(value[i].toMap())
                 }

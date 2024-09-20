@@ -2,7 +2,7 @@ package org.blackburn.lamden.treemodel
 
 import kotlin.test.Test
 
-class TestYamlParser {
+class TestYamlMyLamdenParser {
     @Test
     fun test_read_yaml() {
         val yaml = """

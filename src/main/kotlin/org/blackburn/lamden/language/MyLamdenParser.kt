@@ -7,7 +7,7 @@ import org.blackburn.lamden.grammar.LamdenLexer
 import org.blackburn.lamden.grammar.LamdenParser
 import org.blackburn.lamden.intermediate.TransformationRules
 
-class Parser
+class MyLamdenParser
 {
     fun parse(src: String): TransformationRules
     {
