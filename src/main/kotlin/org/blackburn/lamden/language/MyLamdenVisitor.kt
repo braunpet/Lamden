@@ -75,7 +75,7 @@ class MyLamdenVisitor : LamdenBaseListener()
             {
                 this.currentLeftHandAttribute.leftIndexType = RangeLeftType.NEXT_FREE
                 this.currentLeftHandAttribute.rightIndexLabel = rangeContext?.rangerightid()?.IDENTIFIER().toString()
-            } else if (rangeContext?.rangeleftid()?.IDENTIFIER() != null)
+            }else if (rangeContext?.rangeleftid()?.IDENTIFIER() != null)
             {
                 this.currentLeftHandAttribute.leftIndexType = RangeLeftType.LABEL
                 this.currentLeftHandAttribute.leftIndexLabel = rangeContext?.rangeleftid()?.IDENTIFIER().toString()

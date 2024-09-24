@@ -17,6 +17,15 @@ class MergeSubtreesCommand() : AbstractCommand() {
         return targetTree
     }
 
+    fun nextPositionOf( label : String ) : Int {
+        return mapLabeltoNextFreePosition[label] ?: 0
+    }
+
+    fun allNextPositions() : Map<String,Int>
+    {
+        return mapLabeltoNextFreePosition.clone() as Map<String,Int>
+    }
+
     private fun mergeSubtreeIntoTargetTree(sourceTree: Node, targetTree: Node, path: List<EdgePattern>) {
         for (e in sourceTree.edges) {
             val node = e.value
@@ -29,7 +38,7 @@ class MergeSubtreesCommand() : AbstractCommand() {
                     val nextTargetNode = targetTree.edges(e.key)[nextTargetIndex+i]
                     mergeSubtreeIntoTargetTree(node[i], nextTargetNode, dropEdgePattern(path))
                 }
-                setLastUsedIndex(path, targetTree.edges(e.key))
+                setLastUsedIndex(path, nextTargetIndex + node.size() )
             }
         }
         targetTree.value = sourceTree.value
@@ -39,10 +48,14 @@ class MergeSubtreesCommand() : AbstractCommand() {
         return if (path.size > 1) path.drop(1) else emptyList()
     }
 
-    private fun setLastUsedIndex( path : List<EdgePattern>, nodeCollection: NodeCollection ) {
-        var p = path.first()
-        if( p.saveLastIndexAsLabel != null && p.saveLastIndexAsLabel.isNotEmpty() ){
-            this.mapLabeltoNextFreePosition[ p.saveLastIndexAsLabel ] = nodeCollection.size()
+    private fun setLastUsedIndex(path : List<EdgePattern>, newValue : Int ) {
+        if( path.size > 1 )
+        {
+            var p = path.first()
+            if (p.saveLastIndexAsLabel != null && p.saveLastIndexAsLabel.isNotEmpty())
+            {
+                this.mapLabeltoNextFreePosition[p.saveLastIndexAsLabel] = newValue
+            }
         }
     }
 

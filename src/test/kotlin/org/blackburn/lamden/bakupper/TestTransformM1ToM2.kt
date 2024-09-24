@@ -12,12 +12,20 @@ class TestTransformM1ToM2
         var sourceModel = createSource()
         var parser = MyLamdenParser();
         var src = """
+            .rootUsers[0:x].name = split(.adminUsers);
+            .rootUsers[0:].password = expand( "secret", "x" );
+            .rootUsers[x:].name = [ "captainamerica" ];
+            .rootUsers[x:].password = [ "supersecret" ];
             .hallo[@:t].v = [ "a", 1 ];
-            .hallo[t:t].v = [ "b", 2 ];
-            .hallo[3:x].v = [ "c", 3 ];
+            .hallo[t:].z = [ 42, 43, 44 ];
+            .hallo[3:].v = [ "c", 3 ];
+            .hallo[0:].v = [ "d" ];
+            .hallo[0:t].x = expand( 42, "t" );
+            .hallo[t:].y = expand( "hallo", 10 );
+            .array[0:].subarray[1:].wert = expand( 42, 5, 3 );
+            .array[0:].subarray[0:].user = expand( "root", 5, 1);
             .name = .name;
             .projectName = "JamesBond";
-            .rootUsers[+].name = [ "a" ];
             .tables[+].type = [ 0 ];
             .tables[+].name = concat(.resources[*].name,"Table");
             .tables[=].columns[+].name = .resources[*].attributes[*].name;

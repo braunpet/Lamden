@@ -36,7 +36,7 @@ leftattrarray: ARR_LEFT leftarraytype ARR_RIGHT;
 
 leftarraytype: PLUS | EQ | range;
 
-range: ( NUMBER | rangeleftid | ATSYMBOL ) COLON rangerightid;
+range: ( NUMBER | rangeleftid | ATSYMBOL ) COLON rangerightid?;
 
 rangeleftid: IDENTIFIER;
 
