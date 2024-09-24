@@ -12,9 +12,14 @@ class TestTransformM1ToM2
         var sourceModel = createSource()
         var parser = MyLamdenParser();
         var src = """
+            .hallo[@:t].v = [ "a", 1 ];
+            .hallo[t:t].v = [ "b", 2 ];
+            .hallo[3:x].v = [ "c", 3 ];
             .name = .name;
-            .rootUsers = split(.adminUsers);
-            .tables[+].name = .resources[*].name;
+            .projectName = "JamesBond";
+            .rootUsers[+].name = [ "a" ];
+            .tables[+].type = [ 0 ];
+            .tables[+].name = concat(.resources[*].name,"Table");
             .tables[=].columns[+].name = .resources[*].attributes[*].name;
             .tables[=].columns[=].type = .resources[*].attributes[*].attributeType;
             .tables[=].columns[=].notNull = .resources[*].attributes[*].nullable;
@@ -22,6 +27,8 @@ class TestTransformM1ToM2
         var transformationRules = parser.parse(src)
         var transformer = org.blackburn.lamden.i2tl.Transform()
         var targetModel = transformer.transform(sourceModel, transformationRules)
+
+        println(targetModel.toMap())
 
         /* TODO Add asserts to check the contents of the target model */
         assertEquals(sourceModel.edge("name").value, targetModel.edge("name").value )

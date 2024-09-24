@@ -34,7 +34,13 @@ attrname: ATTRIBUT;
 
 leftattrarray: ARR_LEFT leftarraytype ARR_RIGHT;
 
-leftarraytype: PLUS | EQ;
+leftarraytype: PLUS | EQ | range;
+
+range: ( NUMBER | rangeleftid | ATSYMBOL ) COLON rangerightid;
+
+rangeleftid: IDENTIFIER;
+
+rangerightid: IDENTIFIER;
 
 rightattrarray: ARR_LEFT rightarraytype ARR_RIGHT;
 
@@ -56,6 +62,10 @@ comparisonOp
     |   '>'
     |   '>='
     ;
+
+COLON: ':';
+
+ATSYMBOL: '@';
 
 COMMA: ',';
 

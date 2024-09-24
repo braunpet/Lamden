@@ -8,4 +8,8 @@ class EdgePattern( var varNamePattern : String = "" ) {
     var filter : (Node) -> Boolean = {true}
     var arrayOperation : ArrayOperation = ArrayOperation.NONE
     var edgeOperation : EdgeOperation = EdgeOperation.NONE
+    var startAtIndex = 0
+    var startAtLabel = ""
+    var saveLastIndexAsLabel = ""
+
 }

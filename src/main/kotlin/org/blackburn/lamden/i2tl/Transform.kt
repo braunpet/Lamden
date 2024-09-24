@@ -6,6 +6,7 @@ import org.blackburn.lamden.treelang.*
 import org.blackburn.lamden.treemodel.Node
 
 class Transform {
+
     fun transform(source: Node, rules: TransformationRules): Node {
         val merger = MergeSubtreesCommand()
         var result = Node()
@@ -20,10 +21,10 @@ class Transform {
     }
 
     private fun executeRule(source: Node, rule: CopyStatement): Node {
-        /* Evaluate the function with all parameters */
+        /* Evaluate the function with all parameters, the result is a subtree of source */
         val sourceAfterEvaluation = executeRightHandSide(source, rule.right)
 
-        /* Now modify the structure of the tree to match to left-hand side */
+        /* Now modify the structure of the extracted subtree to match to left-hand side */
         val modifiedSubtree = modifySubtreeStructure(sourceAfterEvaluation, rule)
 
         return modifiedSubtree
@@ -91,12 +92,13 @@ class Transform {
             val literalString = literal as String
             if (literalString.startsWith("[")) {
                 val cleanedLiteral = literalString.removeSurrounding("[", "]")
-                val arrayOfNumbers = cleanedLiteral.split(",").map { it.trim().toInt() }
+                val splitArray = cleanedLiteral.split(",")
+                val arrayOfNumbers = splitArray.map { it.trim().toIntOrNull() ?: it }
                 arrayOfNumbers.forEachIndexed { index, element ->
                     returnValue.edges("hidden")[index].edge("hidden").value = element
                 }
             } else {
-                returnValue.edge("hidden").value = literal
+                returnValue.value = literal
             }
         }
 
@@ -256,8 +258,24 @@ class Transform {
         val returnValue = EdgePattern()
         returnValue.varNamePattern = attr.attributeName
         returnValue.isEdgeCollection = attr.isArray
-        returnValue.arrayOperation =
-            if (attr.targetArrayType == TargetArrayType.ADD_ELEMENTS) ArrayOperation.ADD else ArrayOperation.OVERWRITE
+        returnValue.arrayOperation = when( attr.targetArrayType ) {
+            TargetArrayType.ADD_ELEMENTS -> ArrayOperation.ADD
+            TargetArrayType.OVERWRITE_ELEMENTS -> ArrayOperation.OVERWRITE
+            else -> ArrayOperation.NONE
+        }
+
+        if( attr.targetArrayType == TargetArrayType.RANGE) {
+            if( attr.leftIndexType == RangeLeftType.NUMBER) {
+                returnValue.arrayOperation = ArrayOperation.START_AT_INDEX
+                returnValue.startAtIndex = attr.leftIndexNumber
+            } else if( attr.leftIndexType == RangeLeftType.LABEL ) {
+                returnValue.arrayOperation = ArrayOperation.START_AT_LABEL
+                returnValue.startAtLabel = attr.leftIndexLabel
+            } else if( attr.leftIndexType == RangeLeftType.NEXT_FREE ) {
+                returnValue.arrayOperation = ArrayOperation.NEXT_FREE
+            }
+            returnValue.saveLastIndexAsLabel = attr.rightIndexLabel
+        }
         return returnValue
     }
 }

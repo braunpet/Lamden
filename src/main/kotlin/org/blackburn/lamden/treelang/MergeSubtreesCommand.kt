@@ -8,6 +8,7 @@ import org.blackburn.lamden.treemodel.NodeCollection
  * The path is optional and if specified it defines if collections are added or overwritten.
  */
 class MergeSubtreesCommand() : AbstractCommand() {
+    private var mapLabeltoNextFreePosition = hashMapOf<String,Int>()
     var path: Path = Path()
     private var targetTree = Node()
 
@@ -28,6 +29,7 @@ class MergeSubtreesCommand() : AbstractCommand() {
                     val nextTargetNode = targetTree.edges(e.key)[nextTargetIndex+i]
                     mergeSubtreeIntoTargetTree(node[i], nextTargetNode, dropEdgePattern(path))
                 }
+                setLastUsedIndex(path, targetTree.edges(e.key))
             }
         }
         targetTree.value = sourceTree.value
@@ -37,11 +39,27 @@ class MergeSubtreesCommand() : AbstractCommand() {
         return if (path.size > 1) path.drop(1) else emptyList()
     }
 
+    private fun setLastUsedIndex( path : List<EdgePattern>, nodeCollection: NodeCollection ) {
+        var p = path.first()
+        if( p.saveLastIndexAsLabel != null && p.saveLastIndexAsLabel.isNotEmpty() ){
+            this.mapLabeltoNextFreePosition[ p.saveLastIndexAsLabel ] = nodeCollection.size()
+        }
+    }
+
     private fun getNextTargetIndex(path: List<EdgePattern>, nodeCollection: NodeCollection): Int {
-        return if (path.isNotEmpty() && path.first().arrayOperation == ArrayOperation.ADD) {
-            nodeCollection.size()
+        if (path.isNotEmpty() ) {
+            val p = path.first()
+            if( p.arrayOperation == ArrayOperation.ADD || p.arrayOperation == ArrayOperation.NEXT_FREE ) {
+                return nodeCollection.size()
+            } else if ( p.arrayOperation == ArrayOperation.START_AT_INDEX ) {
+                return p.startAtIndex
+            } else if( p.arrayOperation == ArrayOperation.START_AT_LABEL ) {
+                return this.mapLabeltoNextFreePosition[ p.startAtLabel ]!!
+            } else {
+                return 0
+            }
         } else {
-            0
+            return 0
         }
     }
 }

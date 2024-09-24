@@ -2,7 +2,11 @@ package org.blackburn.lamden.intermediate
 
 class LeftHandAttribute : AbstractAttribute
 {
-    var targetArrayType = TargetArrayType.ADD_ELEMENTS
+    var targetArrayType = TargetArrayType.NONE
+    var leftIndexNumber = 0
+    var leftIndexType = RangeLeftType.NONE
+    var leftIndexLabel = ""
+    var rightIndexLabel = ""
 
     constructor(name: String, isarr: Boolean = false) : super(name, isarr)
     {
