@@ -26,11 +26,14 @@ class TestTransformM1ToM2
             .array[0:].subarray[0:].user = expand( "root", 5, 1);
             .name = .name;
             .projectName = "JamesBond";
-            .tables[+].type = [ 0 ];
-            .tables[+].name = concat(.resources[*].name,"Table");
-            .tables[=].columns[+].name = .resources[*].attributes[*].name;
-            .tables[=].columns[=].type = .resources[*].attributes[*].attributeType;
-            .tables[=].columns[=].notNull = .resources[*].attributes[*].nullable;
+            .tables[0:t1].name = concat(.resources[*].name,"Table");
+            .tables[0:].columns[0:c1].name = .resources[*].attributes[*].name;
+            .tables[0:].columns[0:].type = .resources[*].attributes[*].attributeType;
+            .tables[0:].columns[0:].notNull = .resources[*].attributes[*].nullable;
+            .tables[0:].columns[0:].isFk = expand( 0, "t1", "c1");
+            .tables[0:].columns[0:].isPk = expand( "false", "t1", "c1");
+            .tables[0:].columns[c1:].name = expand( "id", "t1", 1 );
+            .tables[0:].columns[c1:].isPk = expand( "true", "t1", 1 );
         """.trimIndent()
         var transformationRules = parser.parse(src)
         var transformer = org.blackburn.lamden.i2tl.Transform()
