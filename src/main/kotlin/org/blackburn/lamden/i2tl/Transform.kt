@@ -171,6 +171,7 @@ class Transform
             "uppercase" -> { node -> Node().also { it.value = node.value.toString().uppercase() } }
             "fooNumber" -> { node -> Node().also { it.value = node.value as Int + 42 } }
             "foo" -> { node -> Node().also { it.value = node.value.toString() + "Foo" } }
+            "not" -> { node -> Node().also { it.value = !(node.value as Boolean) } }
             else -> { node -> Node().also { it.value = node.value } }
         }
     }
