@@ -11,9 +11,7 @@ class TestTransformM1ToM2
     fun test1() {
         var sourceModel = createSource()
         var parser = MyLamdenParser();
-        var src = """
-            .rootUsers[0:x].name = split(.adminUsers);
-            .rootUsers[0:].password = expand( "secret", "x" );
+/*
             .rootUsers[x:].name = [ "captainamerica" ];
             .rootUsers[x:].password = [ "supersecret" ];
             .hallo[@:t].v = [ "a", 1 ];
@@ -24,16 +22,26 @@ class TestTransformM1ToM2
             .hallo[t:].y = expand( "hallo", 10 );
             .array[0:].subarray[1:].wert = expand( 42, 5, 3 );
             .array[0:].subarray[0:].user = expand( "root", 5, 1);
+ */
+
+        var src = """
+            .rootUsers[0:x].name = split(.adminUsers);
+            .rootUsers[0:].password = expand( "secret", "x" );
             .name = .name;
-            .projectName = "JamesBond";
+            .coreTableCount = size(.resources[*]);
             .tables[0:t1].name = concat(.resources[*].name,"Table");
             .tables[0:].columns[0:c1].name = .resources[*].attributes[*].name;
             .tables[0:].columns[0:].type = .resources[*].attributes[*].attributeType;
-            .tables[0:].columns[0:].notNull = .resources[*].attributes[*].nullable;
-            .tables[0:].columns[0:].isFk = expand( 0, "t1", "c1");
+            .tables[0:].columns[0:].notNull = not(.resources[*].attributes[*].nullable);
+            .tables[0:].columns[0:].isFk = expand( "false", "t1", "c1");
             .tables[0:].columns[0:].isPk = expand( "false", "t1", "c1");
-            .tables[0:].columns[c1:].name = expand( "id", "t1", 1 );
+            .tables[0:].columns[c1:c2].name = expand( "id", "t1", 1 );
             .tables[0:].columns[c1:].isPk = expand( "true", "t1", 1 );
+            .tables[0:].columns[c1:].notNull = expand( "true", "t1", 1 );
+            .tables[0:].columns[c1:].isFk = expand( "false", "t1", 1 );
+            .tables[0:].columns[c2:c3].name = .resources[*].references[*].referencedResource; 
+            // Die Zeile darüber ist fehlerhaft. Wenn das geht, soll auf der rechten Seite schlussendlich folgender Code stehen: 
+            // concat(.resources[*].references[.cardinality == "MANY_TO_ONE"].referencedResource, "Id");
         """.trimIndent()
         var transformationRules = parser.parse(src)
         var transformer = org.blackburn.lamden.i2tl.Transform()
@@ -59,6 +67,50 @@ class TestTransformM1ToM2
         root.edges("resources")[0].edges("attributes")[1].edge("name").value = "country"
         root.edges("resources")[0].edges("attributes")[1].edge("attributeType").value = "STRING"
         root.edges("resources")[0].edges("attributes")[1].edge("nullable").value = false
+
+        root.edges("resources")[1].edge("name").value = "Student"
+
+        root.edges("resources")[1].edges("attributes")[0].edge("name").value = "studentName"
+        root.edges("resources")[1].edges("attributes")[0].edge("attributeType").value = "STRING"
+        root.edges("resources")[1].edges("attributes")[0].edge("nullable").value = false
+
+        root.edges("resources")[1].edges("attributes")[1].edge("name").value = "studentID"
+        root.edges("resources")[1].edges("attributes")[1].edge("attributeType").value = "STRING"
+        root.edges("resources")[1].edges("attributes")[1].edge("nullable").value = false
+
+        root.edges("resources")[1].edges("attributes")[2].edge("name").value = "enrollmentDate"
+        root.edges("resources")[1].edges("attributes")[2].edge("attributeType").value = "DATE"
+        root.edges("resources")[1].edges("attributes")[2].edge("nullable").value = true
+
+        root.edges("resources")[1].edges("references")[0].edge("referencedResource").value = "Kurs"
+        root.edges("resources")[1].edges("references")[0].edge("cardinality").value = "MANY_TO_MANY"
+
+        root.edges("resources")[2].edge("name").value = "Kurs"
+
+        root.edges("resources")[2].edges("attributes")[0].edge("name").value = "courseName"
+        root.edges("resources")[2].edges("attributes")[0].edge("attributeType").value = "STRING"
+        root.edges("resources")[2].edges("attributes")[0].edge("nullable").value = false
+
+        root.edges("resources")[2].edges("attributes")[1].edge("name").value = "courseCode"
+        root.edges("resources")[2].edges("attributes")[1].edge("attributeType").value = "STRING"
+        root.edges("resources")[2].edges("attributes")[1].edge("nullable").value = false
+
+        root.edges("resources")[2].edges("attributes")[2].edge("name").value = "credits"
+        root.edges("resources")[2].edges("attributes")[2].edge("attributeType").value = "INTEGER"
+        root.edges("resources")[2].edges("attributes")[2].edge("nullable").value = false
+
+        root.edges("resources")[2].edges("references")[0].edge("referencedResource").value = "Student"
+        root.edges("resources")[2].edges("references")[0].edge("cardinality").value = "MANY_TO_MANY"
+        root.edges("resources")[2].edges("references")[0].edge("referencedResource").value = "Dozent"
+        root.edges("resources")[2].edges("references")[0].edge("cardinality").value = "MANY_TO_ONE"
+
+        root.edges("resources")[3].edge("name").value = "Dozent"
+
+        root.edges("resources")[3].edges("attributes")[0].edge("name").value = "name"
+        root.edges("resources")[3].edges("attributes")[0].edge("attributeType").value = "STRING"
+        root.edges("resources")[3].edges("attributes")[0].edge("nullable").value = false
+
+
 
         return root
     }
