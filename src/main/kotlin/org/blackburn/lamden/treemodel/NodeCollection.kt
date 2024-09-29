@@ -1,10 +1,15 @@
 package org.blackburn.lamden.treemodel
 
 class NodeCollection : AbstractNode() {
-    var nodes = listOf<Node>()
+    var nodes = mutableListOf<Node>()
 
     fun size(): Int {
         return nodes.size
+    }
+
+    fun remove( index : Int )
+    {
+        this.nodes.removeAt(index)
     }
 
     operator fun get(i: Int): Node {

@@ -38,7 +38,7 @@ class MergeSubtreesCommand() : AbstractCommand() {
                     val nextTargetNode = targetTree.edges(e.key)[nextTargetIndex+i]
                     mergeSubtreeIntoTargetTree(node[i], nextTargetNode, dropEdgePattern(path))
                 }
-                setLastUsedIndex(path, nextTargetIndex + node.size() )
+                setLastUsedIndex(path, nextTargetIndex + node.size()  )
             }
         }
         targetTree.value = sourceTree.value

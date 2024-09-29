@@ -28,7 +28,7 @@ class TestTransformM1ToM2
             .rootUsers[0:x].name = split(.adminUsers);
             .rootUsers[0:].password = expand( "secret", "x" );
             .name = .name;
-            .coreTableCount = size(.resources[*]);
+            .coreTableCount = size(.resources[*].name);
             .tables[0:t1].name = concat(.resources[*].name,"Table");
             .tables[0:].columns[0:c1].name = .resources[*].attributes[*].name;
             .tables[0:].columns[0:].type = .resources[*].attributes[*].attributeType;
@@ -39,7 +39,8 @@ class TestTransformM1ToM2
             .tables[0:].columns[c1:].isPk = expand( "true", "t1", 1 );
             .tables[0:].columns[c1:].notNull = expand( "true", "t1", 1 );
             .tables[0:].columns[c1:].isFk = expand( "false", "t1", 1 );
-            .tables[0:].columns[c2:c3].name = .resources[*].references[*].referencedResource; 
+            .tables[0:].columns[c2:c3].name = concat(.resources[*].references[.cardinality == "MANY_TO_ONE"].referencedResource,"Id"); 
+            .tables[0:].columns[c2:].demo = expand( "hallo", "t1", 1 );
             // Die Zeile darüber ist fehlerhaft. Wenn das geht, soll auf der rechten Seite schlussendlich folgender Code stehen: 
             // concat(.resources[*].references[.cardinality == "MANY_TO_ONE"].referencedResource, "Id");
         """.trimIndent()
@@ -101,16 +102,15 @@ class TestTransformM1ToM2
 
         root.edges("resources")[2].edges("references")[0].edge("referencedResource").value = "Student"
         root.edges("resources")[2].edges("references")[0].edge("cardinality").value = "MANY_TO_MANY"
-        root.edges("resources")[2].edges("references")[0].edge("referencedResource").value = "Dozent"
-        root.edges("resources")[2].edges("references")[0].edge("cardinality").value = "MANY_TO_ONE"
+
+        root.edges("resources")[2].edges("references")[1].edge("referencedResource").value = "Dozent"
+        root.edges("resources")[2].edges("references")[1].edge("cardinality").value = "MANY_TO_ONE"
 
         root.edges("resources")[3].edge("name").value = "Dozent"
 
         root.edges("resources")[3].edges("attributes")[0].edge("name").value = "name"
         root.edges("resources")[3].edges("attributes")[0].edge("attributeType").value = "STRING"
         root.edges("resources")[3].edges("attributes")[0].edge("nullable").value = false
-
-
 
         return root
     }

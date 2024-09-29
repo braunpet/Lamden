@@ -1,7 +1,7 @@
 package org.blackburn.lamden.treemodel
 
 class Node : AbstractNode() {
-    var edges = mapOf<String, AbstractNode>()
+    var edges = mutableMapOf<String, AbstractNode>()
     var value : Any? = null
 
     fun isLeaf(): Boolean {
@@ -30,6 +30,10 @@ class Node : AbstractNode() {
 
     fun addEdge( name: String, node : Node ) {
         edges += name to node
+    }
+
+    fun removeEdge( name : String ) {
+        edges -= name
     }
 
     fun edge(name: String): Node {
