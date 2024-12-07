@@ -3,7 +3,7 @@ package org.blackburn.lamden.treelang
 import org.blackburn.lamden.treemodel.Node
 
 /**
- * This class renames the edges of a subtree according to a given path.
+ * This class renames the edges of a subtree according to a given treeCmdChain.
  */
 class RenameSubtreeCommand (private val path: Path) : AbstractCommand() {
     override fun execute(tree: Node): Node {
@@ -44,7 +44,7 @@ class RenameSubtreeCommand (private val path: Path) : AbstractCommand() {
                         executeInternal(nextSourceNode, nextTargetNode, path.drop(1))
                     }
                 } else {
-                    throw IllegalArgumentException("Path is not unique in source tree")
+                    throw IllegalArgumentException("TreeCmdChain is not unique in source tree")
                 }
             }
         }

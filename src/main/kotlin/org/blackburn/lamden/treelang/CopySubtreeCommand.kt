@@ -11,7 +11,7 @@ class CopySubtreeCommand(private val path: Path) : AbstractCommand()
     {
         val resultTree = Node()
         executeInternal(tree, resultTree, path.pattern)
-        prune2(resultTree )
+        //prune2(resultTree )
         return resultTree
     }
 

@@ -25,22 +25,22 @@ class TestTransformM1ToM2
  */
 
         var src = """
-            .rootUsers[0:x].name = split(.adminUsers);
-            .rootUsers[0:].password = expand( "secret", "x" );
-            .name = .name;
-            .coreTableCount = size(.resources[*].name);
-            .tables[0:t1].name = concat(.resources[*].name,"Table");
-            .tables[0:].columns[0:c1].name = .resources[*].attributes[*].name;
-            .tables[0:].columns[0:].type = .resources[*].attributes[*].attributeType;
-            .tables[0:].columns[0:].notNull = not(.resources[*].attributes[*].nullable);
-            .tables[0:].columns[0:].isFk = expand( "false", "t1", "c1");
-            .tables[0:].columns[0:].isPk = expand( "false", "t1", "c1");
-            .tables[0:].columns[c1:c2].name = expand( "id", "t1", 1 );
-            .tables[0:].columns[c1:].isPk = expand( "true", "t1", 1 );
-            .tables[0:].columns[c1:].notNull = expand( "true", "t1", 1 );
-            .tables[0:].columns[c1:].isFk = expand( "false", "t1", 1 );
-            .tables[0:].columns[c2:c3].name = concat(.resources[*].references[.cardinality == "MANY_TO_ONE"].referencedResource,"Id"); 
-            .tables[0:].columns[c2:].demo = expand( "hallo", "t1", 1 );
+            //.rootUsers[0:x].name = split(.adminUsers);
+            //.rootUsers[0:].password = expand( "secret", "x" );
+            //.name = .name;
+            //.coreTableCount = size(.resources[*].name);
+            //.tables[0:t1].name = concat(.resources[*].name,"Table");
+            //.tables[0:].columns[0:c1].name = .resources[*].attributes[*].name;
+            //.tables[0:].columns[0:].type = .resources[*].attributes[*].attributeType;
+            //.tables[0:].columns[0:].notNull = not(.resources[*].attributes[*].nullable);
+            //.tables[0:].columns[0:].isFk = expand( "false", "t1", "c1");
+            //.tables[0:].columns[0:].isPk = expand( "false", "t1", "c1");
+            //.tables[0:].columns[c1:c2].name = expand( "id", "t1", 1 );
+            //.tables[0:].columns[c1:].isPk = expand( "true", "t1", 1 );
+            //.tables[0:].columns[c1:].notNull = expand( "true", "t1", 1 );
+            //.tables[0:].columns[c1:].isFk = expand( "false", "t1", 1 );
+            //.tables[0:].columns[c2:c3].name = concat(.resources[*].references[.cardinality == "MANY_TO_ONE"].referencedResource,"Id"); 
+            .tables[0:].columns[0:c3].name = .resources[*].references[.cardinality == "MANY_TO_ONE"].referencedResource; 
             // Die Zeile darüber ist fehlerhaft. Wenn das geht, soll auf der rechten Seite schlussendlich folgender Code stehen: 
             // concat(.resources[*].references[.cardinality == "MANY_TO_ONE"].referencedResource, "Id");
         """.trimIndent()

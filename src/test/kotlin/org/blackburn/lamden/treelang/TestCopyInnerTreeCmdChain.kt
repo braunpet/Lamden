@@ -4,7 +4,7 @@ import org.blackburn.lamden.treemodel.Node
 import kotlin.test.Test
 import kotlin.test.assertFalse
 
-class TestCopyPath {
+class TestCopyInnerTreeCmdChain {
     @Test
     fun testCopy1() {
         val sourceTree = createArraySource()

@@ -58,7 +58,7 @@ class Node : AbstractNode() {
         val map = mutableMapOf<String, Any>()
         edges.forEach { (key, value) ->
             if( value is Node ) {
-                if( value.isLeaf() ) {
+                if( value.isLeaf() && value.value != null ) {
                     map[key] = value.value as Any
                 } else {
                     map[key] = value.toMap()

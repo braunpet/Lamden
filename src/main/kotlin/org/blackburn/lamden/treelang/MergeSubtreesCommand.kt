@@ -4,8 +4,8 @@ import org.blackburn.lamden.treemodel.Node
 import org.blackburn.lamden.treemodel.NodeCollection
 
 /**
- * MergeSubtreesCommand merges a subtree into a target tree at a specified path.
- * The path is optional and if specified it defines if collections are added or overwritten.
+ * MergeSubtreesCommand merges a subtree into a target tree at a specified treeCmdChain.
+ * The treeCmdChain is optional and if specified it defines if collections are added or overwritten.
  */
 class MergeSubtreesCommand() : AbstractCommand() {
     private var mapLabeltoNextFreePosition = hashMapOf<String,Int>()
