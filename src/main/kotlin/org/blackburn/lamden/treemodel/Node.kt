@@ -1,8 +1,14 @@
 package org.blackburn.lamden.treemodel
 
-class Node : AbstractNode() {
+class Node() : AbstractNode() {
     var edges = mutableMapOf<String, AbstractNode>()
     var value : Any? = null
+    var parentNode: Node? = null
+
+    constructor(parentNode: Node) : this()
+    {
+        this.parentNode = parentNode
+    }
 
     fun isLeaf(): Boolean {
         return edges.isEmpty()

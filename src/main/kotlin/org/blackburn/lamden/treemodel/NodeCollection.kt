@@ -1,7 +1,12 @@
 package org.blackburn.lamden.treemodel
 
-class NodeCollection : AbstractNode() {
+class NodeCollection() : AbstractNode() {
     var nodes = mutableListOf<Node>()
+    var parentNode: Node? = null
+
+    constructor( parent : Node ) : this() {
+        this.parentNode = parent
+    }
 
     fun size(): Int {
         return nodes.size
