@@ -17,10 +17,10 @@ class YamlParser {
             val value = it.value
             if (value is com.charleskorn.kaml.YamlScalar) {
                 val theValue = value.content.toIntOrNull() ?: value.content
-                result.edge(key).value = theValue
+                result.set(key, theValue)
             } else if (value is com.charleskorn.kaml.YamlList) {
-                value.items.forEachIndexed { index, item ->
-                    parseYamlNode(item, result.edges(key)[index])
+                value.items.forEach { item ->
+                    parseYamlNode(item, result.edges(key).add())
                 }
             } else if (value is com.charleskorn.kaml.YamlMap) {
                 parseYamlNode(value, result.edge(key))

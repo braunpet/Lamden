@@ -18,11 +18,13 @@ class NodeCollection() : AbstractNode() {
     }
 
     operator fun get(i: Int): Node {
-        if( i >= nodes.size ) {
-            for( j in nodes.size..i ) {
-                nodes += Node()
-            }
-        }
         return nodes[i]
+    }
+
+    fun add(): Node {
+        val newNode = Node()
+        newNode.parentNode = this.parentNode
+        nodes += newNode
+        return newNode
     }
 }

@@ -21,10 +21,10 @@ class TestYamlMyLamdenParser {
         """.trimIndent()
         val parser = YamlParser()
         val node = parser.parseString(yaml)
-        assert(node.edge("a").edge("b").value == 1)
-        assert(node.edge("a").edge("c").value == 2)
-        assert(node.edge("d").edge("e").value == 3)
-        assert(node.edges("f")[0].edge("x").value == "Hallo")
-        assert(node.edges("f")[0].edge("aa").value == 100)
+        assert(node.edge("a").getValue("b") == 1)
+        assert(node.edge("a").getValue("c") == 2)
+        assert(node.edge("d").getValue("e") == 3)
+        assert(node.edges("f")[0].getValue("x") == "Hallo")
+        assert(node.edges("f")[0].getValue("aa") == 100)
     }
 }

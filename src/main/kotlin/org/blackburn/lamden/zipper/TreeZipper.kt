@@ -4,15 +4,9 @@ import org.blackburn.lamden.treemodel.Node
 import org.blackburn.lamden.treemodel.Tree
 
 class TreeZipper(
-    val currentNode: Node,
-    private val path: List<Breadcrumb> = emptyList()
+    val currentNode: Node
 )
 {
-    data class Breadcrumb(
-        val parent: Node,
-        val edgeName: String
-    )
-
     companion object {
         fun fromTree(tree: Tree): TreeZipper {
             return TreeZipper(tree.root)
@@ -21,26 +15,34 @@ class TreeZipper(
 
     // Navigation nach unten zu einem Kind-Knoten
     fun down(edgeName: String): TreeZipper? {
-        if (!currentNode.hasEdge(edgeName)) {
+        if (!currentNode.hasSimpleEdge(edgeName)) {
             return null
         }
         val childNode = currentNode.edge(edgeName)
-        val breadcrumb = Breadcrumb(currentNode, edgeName)
-        return TreeZipper(childNode, path + breadcrumb)
+        return TreeZipper(childNode)
+    }
+
+    // Navigation nach unten zu einer NodeCollection
+    fun downToCollection(edgeName: String): CollectionZipper? {
+        if (!currentNode.hasCollectionEdge(edgeName)) {
+            return null
+        }
+        val collection = currentNode.edges(edgeName)
+        if (collection.size() == 0) {
+            return null
+        }
+        return CollectionZipper(collection)
     }
 
     // Navigation nach oben zum Eltern-Knoten
     fun up(): TreeZipper? {
-        if (path.isEmpty()) {
-            return null
-        }
-        val breadcrumb = path.last()
-        return TreeZipper(breadcrumb.parent, path.dropLast(1))
+        val parent = currentNode.parentNode ?: return null
+        return TreeZipper(parent)
     }
 
     // Navigation zur Wurzel
     fun root(): TreeZipper {
-        return if (path.isEmpty()) {
+        return if (currentNode.parentNode == null) {
             this
         } else {
             up()?.root() ?: this
@@ -49,7 +51,7 @@ class TreeZipper(
 
     // Prüft, ob dies die Wurzel ist
     fun isRoot(): Boolean {
-        return path.isEmpty()
+        return currentNode.parentNode == null
     }
 
     // Prüft, ob dies ein Blatt-Knoten ist
@@ -59,18 +61,26 @@ class TreeZipper(
 
     // Gibt den aktuellen Pfad als Liste von Edge-Namen zurück
     fun getPath(): List<String> {
-        return path.map { it.edgeName }
+        val path = mutableListOf<String>()
+        var current = currentNode
+        var parent = current.parentNode
+
+        while (parent != null) {
+            // Finde den Edge-Namen, der von parent zu current führt
+            val edgeName = parent.children.entries.find { it.value == current }?.key
+            if (edgeName != null) {
+                path.add(0, edgeName)
+            }
+            current = parent
+            parent = current.parentNode
+        }
+
+        return path
     }
 
     // Aktualisiert den aktuellen Knoten und gibt einen neuen Zipper zurück
     fun update(newNode: Node): TreeZipper {
-        return TreeZipper(newNode, path)
-    }
-
-    // Setzt einen Wert am aktuellen Knoten
-    fun setValue(value: Any?): TreeZipper {
-        val updatedNode = currentNode.apply { this.value = value }
-        return TreeZipper(updatedNode, path)
+        return TreeZipper(newNode)
     }
 
     // Navigiert zu einem Geschwister-Knoten (falls vorhanden)

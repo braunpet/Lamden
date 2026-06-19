@@ -6,15 +6,15 @@ class TestConvertToMap {
     @Test
     fun test1() {
         val root = Node()
-        root.edge("name").value = "Peter"
+        root.set("name", "Peter")
         val map = root.toMap()
         assert(map["name"] == "Peter")
     }
     @Test
     fun test2() {
         val root = Node()
-        root.edge("first_name").value = "Peter"
-        root.edge("last_name").value = "Braun"
+        root.set("first_name", "Peter")
+        root.set("last_name", "Braun")
         val map = root.toMap()
         assert(map["first_name"] == "Peter")
         assert(map["last_name"] == "Braun")
@@ -22,10 +22,14 @@ class TestConvertToMap {
     @Test
     fun test3() {
         val root = Node()
-        root.edges("persons")[0].edge("first_name").value = "Peter"
-        root.edges("persons")[0].edge("last_name").value = "Braun"
-        root.edges("persons")[1].edge("first_name").value = "James"
-        root.edges("persons")[1].edge("last_name").value = "Bond"
+        root.edges("persons").add().also {
+            it.set("first_name", "Peter")
+            it.set("last_name", "Braun")
+        }
+        root.edges("persons").add().also {
+            it.set("first_name", "James")
+            it.set("last_name", "Bond")
+        }
         val map = root.toMap()
         val persons = map["persons"] as List<Map<String, Any>>
         val p1 = persons[0]

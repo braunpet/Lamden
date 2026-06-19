@@ -1,8 +1,7 @@
 package org.blackburn.lamden.treemodel
 
 class Node() : AbstractNode() {
-    var edges = mutableMapOf<String, AbstractNode>()
-    var value : Any? = null
+    var children = mutableMapOf<String, AbstractNode>()
     var parentNode: Node? = null
 
     constructor(parentNode: Node) : this()
@@ -11,70 +10,74 @@ class Node() : AbstractNode() {
     }
 
     fun isLeaf(): Boolean {
-        return edges.isEmpty()
+        return children.isEmpty()
     }
 
     fun allEdges() : List<String> {
-        return edges.keys.toList()
+        return children.keys.toList()
     }
 
     fun hasEdge(name: String): Boolean {
-        return edges.containsKey(name)
+        return children.containsKey(name)
     }
 
     fun hasCollectionEdge(name: String): Boolean {
-        return edges.containsKey(name) && edges[name] is NodeCollection
-    }
-
-    fun hasValue(): Boolean {
-        return value != null
+        return children.containsKey(name) && children[name] is NodeCollection
     }
 
     fun hasSimpleEdge(name: String): Boolean {
-        return edges.containsKey(name) && edges[name] is Node
+        return children.containsKey(name) && children[name] is Node
+    }
+
+    fun hasValueEdge(name: String): Boolean {
+        return children.containsKey(name) && children[name] is ValueNode
     }
 
     fun addEdge( name: String, node : Node ) {
-        edges += name to node
+        children += name to node
     }
 
     fun removeEdge( name : String ) {
-        edges -= name
+        children -= name
+    }
+
+    fun set(name: String, value: Any) {
+        val valueNode = ValueNode(value)
+        valueNode.parentNode = this
+        children[name] = valueNode
+    }
+
+    fun getValue(name: String): Any? {
+        return (children[name] as? ValueNode)?.value
     }
 
     fun edge(name: String): Node {
-        if (!edges.containsKey(name)) {
+        if (!children.containsKey(name)) {
             val node = Node()
-            edges += name to node
+            node.parentNode = this
+            children += name to node
             return node
         }
-        return edges[name]!! as Node
+        return children[name]!! as Node
     }
 
     fun edges(name: String): NodeCollection {
-        if (!edges.containsKey(name)) {
+        if (!children.containsKey(name)) {
             val node = NodeCollection()
-            edges += name to node
+            node.parentNode = this
+            children += name to node
             return node
         }
-        return edges[name]!! as NodeCollection
+        return children[name]!! as NodeCollection
     }
 
     fun toMap(): Map<String, Any> {
         val map = mutableMapOf<String, Any>()
-        edges.forEach { (key, value) ->
-            if( value is Node ) {
-                if( value.isLeaf() && value.value != null ) {
-                    map[key] = value.value as Any
-                } else {
-                    map[key] = value.toMap()
-                }
-            } else if( value is NodeCollection ) {
-                val collection = mutableListOf<Map<String, Any>>()
-                for( i in 0 until value.size() ) {
-                    collection.add(value[i].toMap())
-                }
-                map[key] = collection
+        children.forEach { (key, child) ->
+            when (child) {
+                is ValueNode -> map[key] = child.value
+                is Node -> map[key] = child.toMap()
+                is NodeCollection -> map[key] = child.nodes.map { it.toMap() }
             }
         }
         return map
