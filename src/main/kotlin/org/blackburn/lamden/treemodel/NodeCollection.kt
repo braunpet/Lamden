@@ -1,30 +1,25 @@
 package org.blackburn.lamden.treemodel
 
-class NodeCollection() : AbstractNode() {
-    var nodes = mutableListOf<Node>()
-    var parentNode: Node? = null
+class NodeCollection : AbstractNode() {
+    private val nodes = mutableListOf<Node>()
 
-    constructor( parent : Node ) : this() {
-        this.parentNode = parent
-    }
+    fun size(): Int = nodes.size
 
-    fun size(): Int {
-        return nodes.size
-    }
-
-    fun remove( index : Int )
-    {
-        this.nodes.removeAt(index)
+    fun remove(index: Int) {
+        nodes.removeAt(index)
     }
 
     operator fun get(i: Int): Node {
+        while (i >= nodes.size) {
+            nodes.add(Node().also { it.parentNode = this.parentNode })
+        }
         return nodes[i]
     }
 
     fun add(): Node {
         val newNode = Node()
         newNode.parentNode = this.parentNode
-        nodes += newNode
+        nodes.add(newNode)
         return newNode
     }
 }

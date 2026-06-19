@@ -1,85 +1,49 @@
 package org.blackburn.lamden.treemodel
 
-class Node() : AbstractNode() {
-    var children = mutableMapOf<String, AbstractNode>()
-    var parentNode: Node? = null
+class Node : AbstractNode() {
+    private val children = mutableListOf<AbstractNode>()
 
-    constructor(parentNode: Node) : this()
-    {
-        this.parentNode = parentNode
-    }
+    var value: Any? = null
+        set(v) {
+            check(children.isEmpty()) { "Node '${name}' hat bereits Children und kann keinen Value annehmen" }
+            field = v
+        }
 
-    fun isLeaf(): Boolean {
-        return children.isEmpty()
-    }
+    fun isLeaf(): Boolean = children.isEmpty()
 
-    fun allEdges() : List<String> {
-        return children.keys.toList()
-    }
+    fun allEdges(): List<String> = children.mapNotNull { it.name }
 
-    fun hasEdge(name: String): Boolean {
-        return children.containsKey(name)
-    }
+    fun hasEdge(name: String): Boolean = children.any { it.name == name }
 
-    fun hasCollectionEdge(name: String): Boolean {
-        return children.containsKey(name) && children[name] is NodeCollection
-    }
-
-    fun hasSimpleEdge(name: String): Boolean {
-        return children.containsKey(name) && children[name] is Node
-    }
-
-    fun hasValueEdge(name: String): Boolean {
-        return children.containsKey(name) && children[name] is ValueNode
-    }
-
-    fun addEdge( name: String, node : Node ) {
-        children += name to node
-    }
-
-    fun removeEdge( name : String ) {
-        children -= name
-    }
-
-    fun set(name: String, value: Any) {
-        val valueNode = ValueNode(value)
-        valueNode.parentNode = this
-        children[name] = valueNode
-    }
-
-    fun getValue(name: String): Any? {
-        return (children[name] as? ValueNode)?.value
+    fun removeEdge(name: String) {
+        children.removeIf { it.name == name }
     }
 
     fun edge(name: String): Node {
-        if (!children.containsKey(name)) {
-            val node = Node()
-            node.parentNode = this
-            children += name to node
-            return node
+        check(value == null) { "Node '${this.name}' hat bereits einen Value und kann keine Children annehmen" }
+        val existing = children.find { it.name == name }
+        if (existing != null) {
+            check(existing is Node) { "Edge '${name}' existiert bereits als NodeCollection" }
+            return existing
         }
-        return children[name]!! as Node
+        return Node().also {
+            it.name = name
+            it.parentNode = this
+            children.add(it)
+        }
     }
 
     fun edges(name: String): NodeCollection {
-        if (!children.containsKey(name)) {
-            val node = NodeCollection()
-            node.parentNode = this
-            children += name to node
-            return node
+        check(value == null) { "Node '${this.name}' hat bereits einen Value und kann keine Children annehmen" }
+        val existing = children.find { it.name == name }
+        if (existing != null) {
+            check(existing is NodeCollection) { "Edge '${name}' existiert bereits als Node" }
+            return existing
         }
-        return children[name]!! as NodeCollection
-    }
-
-    fun toMap(): Map<String, Any> {
-        val map = mutableMapOf<String, Any>()
-        children.forEach { (key, child) ->
-            when (child) {
-                is ValueNode -> map[key] = child.value
-                is Node -> map[key] = child.toMap()
-                is NodeCollection -> map[key] = child.nodes.map { it.toMap() }
-            }
+        return NodeCollection().also {
+            it.name = name
+            it.parentNode = this
+            children.add(it)
         }
-        return map
     }
 }
