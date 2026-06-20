@@ -4,6 +4,8 @@ import org.blackburn.lamden.treemodel.Node
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TestZipper {
@@ -151,6 +153,56 @@ class TestZipper {
         val root = buildTree()
         Zipper(root).down("resources").removeIf { true }
         assertEquals(0, root.edges("resources").size())
+    }
+
+    @Test
+    fun addAtInsertsAtPosition() {
+        val root = buildTree()
+        // resources: [Person, Account] → "Order" an Index 1 → [Person, Order, Account]
+        Zipper(root).down("resources").addAt(1)
+            .addEdge("name").down("name").setValue("Order")
+        assertEquals(3, root.edges("resources").size())
+        assertEquals("Person",  root.edges("resources")[0].edge("name").value)
+        assertEquals("Order",   root.edges("resources")[1].edge("name").value)
+        assertEquals("Account", root.edges("resources")[2].edge("name").value)
+    }
+
+    @Test
+    fun forEachAppliesActionToAllElements() {
+        val root = buildTree()
+        Zipper(root).down("resources").forEach { z ->
+            z.addEdge("active").down("active").setValue(true)
+        }
+        assertEquals(true, root.edges("resources")[0].edge("active").value)
+        assertEquals(true, root.edges("resources")[1].edge("active").value)
+    }
+
+    @Test
+    fun downOrNullReturnsZipperForExistingEdge() {
+        val root = buildTree()
+        val z = Zipper(root).downOrNull("database")
+        assertNotNull(z)
+        assertEquals("database", z.node().name)
+    }
+
+    @Test
+    fun downOrNullReturnsNullForMissingEdge() {
+        val root = buildTree()
+        assertNull(Zipper(root).downOrNull("nonexistent"))
+    }
+
+    @Test
+    fun atOrNullReturnsZipperForValidIndex() {
+        val root = buildTree()
+        val z = Zipper(root).down("resources").atOrNull(0)
+        assertNotNull(z)
+        assertEquals("Person", z.down("name").node().value)
+    }
+
+    @Test
+    fun atOrNullReturnsNullForOutOfBounds() {
+        val root = buildTree()
+        assertNull(Zipper(root).down("resources").atOrNull(99))
     }
 
     @Test

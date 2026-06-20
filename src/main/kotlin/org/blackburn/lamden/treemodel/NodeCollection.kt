@@ -25,6 +25,13 @@ class NodeCollection : AbstractNode() {
         return newNode
     }
 
+    fun addAt(index: Int): Node {
+        val newNode = Node()
+        newNode.parentNode = this
+        nodes.add(index, newNode)
+        return newNode
+    }
+
     internal fun addNode(node: Node) {
         node.parentNode = this
         nodes.add(node)

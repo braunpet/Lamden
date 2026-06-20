@@ -13,9 +13,19 @@ class Zipper private constructor(private val focus: AbstractNode) {
         return Zipper(node.findChild(name) ?: error("Kein Kind '$name' gefunden"))
     }
 
+    fun downOrNull(name: String): Zipper? {
+        val node = focus as? Node ?: return null
+        return node.findChild(name)?.let { Zipper(it) }
+    }
+
     fun at(index: Int): Zipper {
         val col = focus as? NodeCollection ?: error("at() nicht möglich: Fokus ist kein NodeCollection")
         return Zipper(col.toList().getOrElse(index) { error("Index $index nicht vorhanden in '${col.name}'") })
+    }
+
+    fun atOrNull(index: Int): Zipper? {
+        val col = focus as? NodeCollection ?: return null
+        return col.toList().getOrNull(index)?.let { Zipper(it) }
     }
 
     fun up(): Zipper =
@@ -72,10 +82,23 @@ class Zipper private constructor(private val focus: AbstractNode) {
 
     // --- Modifikationen auf NodeCollection ---
 
-    // Fügt ein neues Element hinzu und setzt den Cursor auf das neue Element.
+    // Fügt ein neues Element am Ende hinzu und setzt den Cursor auf das neue Element.
     fun add(): Zipper {
         val col = focus as? NodeCollection ?: error("add() nicht möglich: Fokus ist kein NodeCollection")
         return Zipper(col.add())
+    }
+
+    // Fügt ein neues Element an der angegebenen Position ein und setzt den Cursor auf das neue Element.
+    fun addAt(index: Int): Zipper {
+        val col = focus as? NodeCollection ?: error("addAt() nicht möglich: Fokus ist kein NodeCollection")
+        return Zipper(col.addAt(index))
+    }
+
+    // Wendet action auf jeden Element-Zipper an; Cursor bleibt auf der Collection.
+    fun forEach(action: (Zipper) -> Unit): Zipper {
+        val col = focus as? NodeCollection ?: error("forEach nicht möglich: Fokus ist kein NodeCollection")
+        col.toList().forEach { action(Zipper(it)) }
+        return this
     }
 
     // Entfernt das Element am angegebenen Index; Cursor bleibt auf der Collection.
