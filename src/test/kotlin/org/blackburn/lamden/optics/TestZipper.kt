@@ -1,0 +1,145 @@
+package org.blackburn.lamden.optics
+
+import org.blackburn.lamden.treemodel.Node
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class TestZipper {
+
+    private fun buildTree(): Node {
+        val root = Node()
+        root.edge("database").edge("name").value = "DemoDatabase"
+        root.edge("database").edge("version").value = 1
+
+        val r0 = root.edges("resources").add()
+        r0.edge("name").value = "Person"
+        r0.edges("attributes").add().also {
+            it.edge("name").value = "firstName"
+            it.edge("type").value = "String"
+        }
+        r0.edges("attributes").add().also {
+            it.edge("name").value = "lastName"
+            it.edge("type").value = "String"
+        }
+
+        val r1 = root.edges("resources").add()
+        r1.edge("name").value = "Account"
+
+        return root
+    }
+
+    @Test
+    fun navigationDownAndUp() {
+        val root = buildTree()
+        val node = Zipper(root).down("database").down("name").node()
+        assertEquals("DemoDatabase", node.value)
+    }
+
+    @Test
+    fun upReturnsToParent() {
+        val root = buildTree()
+        val node = Zipper(root).down("database").down("name").up().node()
+        assertEquals("database", node.name)
+    }
+
+    @Test
+    fun rootAlwaysReturnsTreeRoot() {
+        val root = buildTree()
+        val returned = Zipper(root).down("database").down("name").root()
+        assertEquals(root, returned)
+    }
+
+    @Test
+    fun setValueModifiesTreeInPlace() {
+        val root = buildTree()
+        Zipper(root).down("database").down("name").setValue("ProductionDB")
+        assertEquals("ProductionDB", root.edge("database").edge("name").value)
+    }
+
+    @Test
+    fun addEdgeInsertsChild() {
+        val root = buildTree()
+        Zipper(root).down("database").addEdge("host").down("host").setValue("localhost")
+        assertEquals("localhost", root.edge("database").edge("host").value)
+    }
+
+    @Test
+    fun renameChangesEdgeName() {
+        val root = buildTree()
+        Zipper(root).down("database").down("version").rename("schemaVersion")
+        assertTrue(root.edge("database").hasEdge("schemaVersion"))
+        assertFalse(root.edge("database").hasEdge("version"))
+    }
+
+    @Test
+    fun removeDeletesNodeAndMovesToParent() {
+        val root = buildTree()
+        val zipper = Zipper(root).down("database").down("version").remove()
+        assertEquals("database", zipper.node().name)
+        assertFalse(root.edge("database").hasEdge("version"))
+    }
+
+    @Test
+    fun elementNavigatesToCollectionEntry() {
+        val root = buildTree()
+        val node = Zipper(root).element("resources", 1).down("name").node()
+        assertEquals("Account", node.value)
+    }
+
+    @Test
+    fun addElementAppendsToCollection() {
+        val root = buildTree()
+        Zipper(root)
+            .addElement("resources")
+            .addEdge("name").down("name").setValue("Order")
+        assertEquals(3, root.edges("resources").size())
+        assertEquals("Order", root.edges("resources")[2].edge("name").value)
+    }
+
+    @Test
+    fun removeElementDeletesFromCollection() {
+        val root = buildTree()
+        Zipper(root).removeElement("resources", 0)
+        assertEquals(1, root.edges("resources").size())
+        assertEquals("Account", root.edges("resources")[0].edge("name").value)
+    }
+
+    @Test
+    fun insertLevelPushesChildrenDown() {
+        val root = buildTree()
+        // database hat Kinder: name, version
+        Zipper(root).down("database").insertLevel("config")
+
+        val database = root.edge("database")
+        assertTrue(database.hasEdge("config"))
+        assertFalse(database.hasEdge("name"))
+        assertFalse(database.hasEdge("version"))
+
+        val config = database.edge("config")
+        assertEquals("DemoDatabase", config.edge("name").value)
+        assertEquals(1, config.edge("version").value)
+    }
+
+    @Test
+    fun insertLevelOnEmptyNodeCreatesEmptyChild() {
+        val root = buildTree()
+        Zipper(root).down("database").addEdge("settings").down("settings").insertLevel("advanced")
+
+        assertTrue(root.edge("database").edge("settings").hasEdge("advanced"))
+    }
+
+    @Test
+    fun chainedOperations() {
+        val root = buildTree()
+        Zipper(root)
+            .down("database")
+            .addEdge("host")
+            .down("host").setValue("localhost").up()
+            .down("version").remove()
+
+        assertEquals("localhost", root.edge("database").edge("host").value)
+        assertFalse(root.edge("database").hasEdge("version"))
+    }
+}

@@ -15,6 +15,21 @@ class Node : AbstractNode() {
 
     fun hasEdge(name: String): Boolean = children.any { it.name == name }
 
+    fun findChild(name: String): AbstractNode? = children.find { it.name == name }
+
+    internal fun addChild(child: AbstractNode) {
+        child.parentNode = this
+        children.add(child)
+    }
+
+    internal fun transferChildrenTo(target: Node) {
+        for (child in children.toList()) {
+            child.parentNode = target
+            target.children.add(child)
+        }
+        children.clear()
+    }
+
     fun removeEdge(name: String) {
         children.removeIf { it.name == name }
     }
@@ -45,5 +60,26 @@ class Node : AbstractNode() {
             it.parentNode = this
             children.add(it)
         }
+    }
+
+    fun deepCopy(): Node {
+        val copy = Node()
+        copy.id = id
+        copy.name = name
+        copy.value = value
+        for (child in children) {
+            when (child) {
+                is Node -> child.deepCopy().also {
+                    it.parentNode = copy
+                    copy.children.add(it)
+                }
+                is NodeCollection -> child.deepCopy().also { colCopy ->
+                    colCopy.parentNode = copy
+                    colCopy.toList().forEach { it.parentNode = copy }
+                    copy.children.add(colCopy)
+                }
+            }
+        }
+        return copy
     }
 }
