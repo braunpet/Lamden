@@ -140,6 +140,49 @@ class TestTreeMerge {
         assertEquals("gamma", merged.toList()[2].edge("value").value)
     }
 
+    // --- Mehrebenen-Strategie ---
+
+    @Test
+    fun mergeVerschiedeneStrategienJeEbene() {
+        val airport = AirportExample.build()
+
+        // Ebene 0 (aircraft):   Auto  → Flugzeuge werden per ID gematcht
+        // Ebene 1 (passengers): Concat → Passagierlisten werden aneinandergehängt
+        val a = Lens.edges("aircraft").edges("passengers").get(airport)!! as NodeCollection
+        val b = Lens.edges("aircraft").edges("passengers").get(airport)!! as NodeCollection
+
+        val merged = a.mergeWith(b, Auto, Concat) as NodeCollection
+
+        // 3 Flugzeuge (Auto, ID-basiert)
+        assertEquals(3, merged.size())
+
+        // aircraft[0] hatte 3 Passagiere → nach Concat jetzt 6
+        val passengers0 = merged.toList()[0].findChild("passengers") as NodeCollection
+        assertEquals(6, passengers0.size())
+
+        // aircraft[2] hatte 4 Passagiere → nach Concat jetzt 8
+        val passengers2 = merged.toList()[2].findChild("passengers") as NodeCollection
+        assertEquals(8, passengers2.size())
+    }
+
+    @Test
+    fun mergeLetzteStrategieWirdWiederholt() {
+        // Nur eine Strategie angegeben → gilt für alle Ebenen
+        val a = NodeCollection().also { it.name = "outer" }
+        val inner1 = NodeCollection().also { it.name = "inner" }
+        inner1.add().also { it.edge("v").value = "a1" }
+        a.add().also { it.addChild(inner1) }
+
+        val b = NodeCollection().also { it.name = "outer" }
+        val inner2 = NodeCollection().also { it.name = "inner" }
+        inner2.add().also { it.edge("v").value = "b1" }
+        b.add().also { it.addChild(inner2) }
+
+        // Nur Concat angegeben → gilt für Ebene 0 UND Ebene 1
+        val merged = a.mergeWith(b, Concat) as NodeCollection
+        assertEquals(2, merged.size())  // outer: Concat → 1 + 1 = 2
+    }
+
     // --- ByKey ---
 
     @Test
