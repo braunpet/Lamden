@@ -13,20 +13,20 @@ class NodeCollection : AbstractNode() {
 
     operator fun get(i: Int): Node {
         while (i >= nodes.size) {
-            nodes.add(Node().also { it.parentNode = this.parentNode })
+            nodes.add(Node().also { it.parentNode = this })
         }
         return nodes[i]
     }
 
     fun add(): Node {
         val newNode = Node()
-        newNode.parentNode = this.parentNode
+        newNode.parentNode = this
         nodes.add(newNode)
         return newNode
     }
 
     internal fun addNode(node: Node) {
-        node.parentNode = this.parentNode
+        node.parentNode = this
         nodes.add(node)
     }
 
@@ -35,7 +35,7 @@ class NodeCollection : AbstractNode() {
         copy.id = id
         copy.name = name
         for (node in nodes) {
-            copy.nodes.add(node.deepCopy())
+            copy.nodes.add(node.deepCopy().also { it.parentNode = copy })
         }
         return copy
     }

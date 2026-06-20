@@ -75,7 +75,7 @@ class Node : AbstractNode() {
                 }
                 is NodeCollection -> child.deepCopy().also { colCopy ->
                     colCopy.parentNode = copy
-                    colCopy.toList().forEach { it.parentNode = copy }
+                    colCopy.toList().forEach { it.parentNode = colCopy }
                     copy.children.add(colCopy)
                 }
             }

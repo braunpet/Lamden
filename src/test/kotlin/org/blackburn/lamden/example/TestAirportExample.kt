@@ -68,7 +68,7 @@ class TestAirportExample {
         val airport = AirportExample.build()
 
         Zipper(airport)
-            .element("aircraft", 0)
+            .down("aircraft").at(0)
             .down("status")
             .setValue("departed")
 
@@ -80,8 +80,8 @@ class TestAirportExample {
         val airport = AirportExample.build()
 
         Zipper(airport)
-            .element("aircraft", 1)
-            .addElement("passengers")
+            .down("aircraft").at(1)
+            .down("passengers").add()
             .addEdge("firstName").down("firstName").setValue("Kurt").up()
             .addEdge("lastName").down("lastName").setValue("Meier").up()
             .addEdge("seat").down("seat").setValue("33A").up()
@@ -97,8 +97,8 @@ class TestAirportExample {
 
         // Erstes Gepäckstück des ersten Flugzeugs löschen (war: 3 Stück)
         Zipper(airport)
-            .element("aircraft", 0)
-            .removeElement("luggage", 0)
+            .down("aircraft").at(0)
+            .down("luggage").remove(0)
 
         assertEquals(2, airport.edges("aircraft")[0].edges("luggage").size())
         assertEquals("MUC-001235", airport.edges("aircraft")[0].edges("luggage")[0].edge("tag").value)

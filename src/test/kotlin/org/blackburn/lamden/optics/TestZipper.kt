@@ -82,34 +82,80 @@ class TestZipper {
     }
 
     @Test
-    fun elementNavigatesToCollectionEntry() {
+    fun downIntoCollectionThenAt() {
         val root = buildTree()
-        val node = Zipper(root).element("resources", 1).down("name").node()
+        val node = Zipper(root).down("resources").at(1).down("name").node()
         assertEquals("Account", node.value)
     }
 
     @Test
-    fun addElementAppendsToCollection() {
+    fun upFromCollectionElementGoesToCollection() {
+        val root = buildTree()
+        val zipper = Zipper(root).down("resources").at(0).up()
+        assertEquals("resources", zipper.current().name)
+    }
+
+    @Test
+    fun upFromCollectionGoesToContainingNode() {
+        val root = buildTree()
+        val zipper = Zipper(root).down("resources").up()
+        assertEquals(root, zipper.node())
+    }
+
+    @Test
+    fun addAppendsToCollection() {
         val root = buildTree()
         Zipper(root)
-            .addElement("resources")
+            .down("resources").add()
             .addEdge("name").down("name").setValue("Order")
         assertEquals(3, root.edges("resources").size())
         assertEquals("Order", root.edges("resources")[2].edge("name").value)
     }
 
     @Test
-    fun removeElementDeletesFromCollection() {
+    fun removeIndexDeletesFromCollection() {
         val root = buildTree()
-        Zipper(root).removeElement("resources", 0)
+        Zipper(root).down("resources").remove(0)
         assertEquals(1, root.edges("resources").size())
         assertEquals("Account", root.edges("resources")[0].edge("name").value)
     }
 
     @Test
+    fun removeOnCollectionElementMovesToCollection() {
+        val root = buildTree()
+        val zipper = Zipper(root).down("resources").at(0).remove()
+        assertEquals("resources", zipper.current().name)
+        assertEquals(1, root.edges("resources").size())
+    }
+
+    @Test
+    fun removeIfDeletesMatchingElements() {
+        val root = buildTree()
+        // resources hat: Person, Account — nur "Account" behalten
+        Zipper(root).down("resources").removeIf { node ->
+            node.edge("name").value == "Person"
+        }
+        assertEquals(1, root.edges("resources").size())
+        assertEquals("Account", root.edges("resources")[0].edge("name").value)
+    }
+
+    @Test
+    fun removeIfKeepsAllWhenPredicateFalse() {
+        val root = buildTree()
+        Zipper(root).down("resources").removeIf { false }
+        assertEquals(2, root.edges("resources").size())
+    }
+
+    @Test
+    fun removeIfDeletesAllWhenPredicateTrue() {
+        val root = buildTree()
+        Zipper(root).down("resources").removeIf { true }
+        assertEquals(0, root.edges("resources").size())
+    }
+
+    @Test
     fun insertLevelPushesChildrenDown() {
         val root = buildTree()
-        // database hat Kinder: name, version
         Zipper(root).down("database").insertLevel("config")
 
         val database = root.edge("database")
