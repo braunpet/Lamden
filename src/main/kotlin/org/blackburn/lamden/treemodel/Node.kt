@@ -62,7 +62,7 @@ class Node : AbstractNode() {
         }
     }
 
-    fun deepCopy(): Node {
+    override fun deepCopy(): Node {
         val copy = Node()
         copy.id = id
         copy.name = name

@@ -37,7 +37,7 @@ class NodeCollection : AbstractNode() {
         nodes.add(node)
     }
 
-    fun deepCopy(): NodeCollection {
+    override fun deepCopy(): NodeCollection {
         val copy = NodeCollection()
         copy.id = id
         copy.name = name
