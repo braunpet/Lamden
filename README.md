@@ -313,3 +313,177 @@ edges("merged").from(edges("v1") + edges("v2") using ByKey { it.edge("id").value
     edge("name") from edge("name")
 }
 ```
+
+---
+
+## External DSL — `.lam` Scripts
+
+The same transformations can be expressed as plain text scripts. Each line is one mapping rule: `TARGET = SOURCE`. Only explicitly listed fields appear in the result (whitelist semantics). The source tree is never modified.
+
+### Entry Point
+
+```kotlin
+val result = airport.transformFrom("""
+    .code  = .iata
+    .stadt = .location.city
+""".trimIndent())
+
+// From a file:
+val result = airport.transformFrom(File("transform.lam"))
+```
+
+### Syntax Reference
+
+#### Rename and Identity
+
+```
+.code = .iata             # rename: "iata" → "code"
+.name = .name             # identity copy
+```
+
+#### Literals
+
+```
+.version   = 1
+.format    = "airport-v2"
+.active    = true
+```
+
+#### Level-Flatten — Remove an Intermediate Level
+
+```
+.city     = .location.city
+.timezone = .location.timezone
+```
+
+#### Level-Insert — Add an Intermediate Level
+
+```
+.geo.city    = .location.city
+.geo.country = .location.country
+```
+
+#### Value Transformation — Built-in Functions
+
+```
+.code = lowercase(.iata)          # muc
+.code = uppercase(.iata)          # MUC
+.name = trim(.rawName)
+```
+
+Multiple functions are composed as a pipeline (innermost applied first):
+
+```
+.code = trim(lowercase(.iata))    # lowercase, then trim
+```
+
+Built-in functions: `uppercase`, `lowercase`, `trim`, `toString`, `toInt`, `toDouble`.
+
+#### Custom Functions
+
+Register named functions in Kotlin, then call them by name in the script:
+
+```kotlin
+val registry = FunctionRegistry.withBuiltins().also {
+    it.register("statusCode") { v ->
+        when (v) { "boarding" -> "B"; "departed" -> "D"; else -> "?" }
+    }
+}
+
+val result = airport.transformFrom("""
+    .flights[*].status = statusCode(.aircraft[*].status)
+""".trimIndent(), registry)
+```
+
+#### Collections
+
+Rules sharing the same `[*]` prefix are automatically grouped into a single collection mapping:
+
+```
+.flights[*].model   = .aircraft[*].type
+.flights[*].carrier = .aircraft[*].airline
+```
+
+#### Filter
+
+`[?field==value]` selects matching elements and iterates over them (no separate `[*]` needed):
+
+```
+.boardingFlights[*].model = .aircraft[?status=="boarding"].type
+```
+
+Supported operators: `==`, `!=`, `<`, `<=`, `>`, `>=`.
+
+#### Nested Collections
+
+```
+.flights[*].model              = .aircraft[*].type
+.flights[*].bizPax[*].name     = .aircraft[*].passengers[?ticketClass=="Business"].lastName
+.flights[*].bizPax[*].seat     = .aircraft[*].passengers[?ticketClass=="Business"].seat
+```
+
+#### Combining Sources with `+` and `join`
+
+`+` concatenates two collections (Concat):
+
+```
+.all[*].x = .listA[*].x + .listB[*].x
+```
+
+`join` merges two collections by matching elements:
+
+```
+.merged[*] = .a[*] join .b[*]           # Auto (by id if available, otherwise by index)
+.merged[*] = .a[*] join[id] .b[*]       # ById
+.merged[*] = .a[*] join[index] .b[*]    # ByIndex
+.merged[*] = .a[*] join[code] .b[*]     # ByKey on field "code"
+```
+
+#### Comments and Blank Lines
+
+```
+# This is a comment
+.code = .iata
+
+# Another comment
+.name = .name
+```
+
+### Complete Example
+
+```
+# airport-transform.lam
+
+.code  = .iata
+.stadt = .location.city
+
+.flights[*].modell     = .aircraft[*].type
+.flights[*].carrier    = .aircraft[*].airline
+.flights[*].status     = statusCode(.aircraft[*].status)
+.flights[*].details.tor = .aircraft[*].gate
+.flights[*].details.ken = .aircraft[*].registration
+
+.flights[*].bizPax[*].name = .aircraft[*].passengers[?ticketClass=="Business"].lastName
+.flights[*].bizPax[*].sitz = .aircraft[*].passengers[?ticketClass=="Business"].seat
+```
+
+```kotlin
+val registry = FunctionRegistry.withBuiltins().also {
+    it.register("statusCode") { v ->
+        when (v) { "boarding" -> "B"; "departed" -> "D"; else -> "?" }
+    }
+}
+val result = airport.transformFrom(File("airport-transform.lam"), registry)
+```
+
+### Internal DSL vs. External DSL
+
+| Capability                         | Internal DSL (`transform { }`) | External DSL (`.lam`)       |
+|------------------------------------|--------------------------------|-----------------------------|
+| Rename, flatten, insert            | Yes                            | Yes                         |
+| Value transformation               | Any Kotlin lambda (`then`)     | Named functions via registry |
+| Node-level transformation          | `apply { node -> ... }`        | —                           |
+| Filter                             | `where { predicate }`          | `[?field==value]`           |
+| Combine collections                | `+` / `using`                  | `+` / `join[key]`           |
+| Stored in version control as text  | No                             | Yes                         |
+| Arbitrary Kotlin logic             | Yes                            | No                          |

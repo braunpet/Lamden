@@ -30,4 +30,6 @@ sealed class PathExpr {
     }
 
     class Chain(val steps: List<PathExpr>) : PathExpr()
+
+    class Literal(val value: Any) : PathExpr()
 }

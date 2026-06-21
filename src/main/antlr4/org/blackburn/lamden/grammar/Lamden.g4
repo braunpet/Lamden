@@ -1,112 +1,79 @@
 grammar Lamden;
 
-file : statement* EOF;
+// Parser rules
 
-statement : copystmt+;
-
-copystmt : lefthds EQ righthds NL;
-
-lefthds: leftattributchain;
-
-leftattributchain: leftattribut+;
-
-righthds: righthdsfunction | rightattributchain | literalvalue;
-
-literalvalue: textliteral | numberliteral | collectionliteral;
-
-textliteral: TEXT;
-
-numberliteral:  NUMBER;
-
-collectionliteral: ARR_LEFT literalvalue (COMMA literalvalue)* ARR_RIGHT;
-
-rightattributchain: rightattribut+;
-
-righthdsfunction : functionName FUNCTION_LEFT righthds (COMMA righthds )* FUNCTION_RIGHT;
-
-functionName : IDENTIFIER;
-
-leftattribut: attrname leftattrarray?;
-
-rightattribut: attrname rightattrarray?;
-
-attrname: ATTRIBUT;
-
-leftattrarray: ARR_LEFT leftarraytype ARR_RIGHT;
-
-leftarraytype: PLUS | EQ | range;
-
-range: ( NUMBER | rangeleftid | ATSYMBOL ) COLON rangerightid?;
-
-rangeleftid: IDENTIFIER;
-
-rangerightid: IDENTIFIER;
-
-rightattrarray: ARR_LEFT rightarraytype ARR_RIGHT;
-
-rightarraytype: filterExpr | STAR | LAST;
-
-//filterExpr: functionName ( FUNCTION_LEFT attrname+ FUNCTION_RIGHT )?;
-
-filterExpr: operand comparisonOp operand;
-
-operand :   NUMBER |   TEXT |   variable ;
-
-variable :   ATTRIBUT ;
-
-comparisonOp
-    :   '=='
-    |   '!='
-    |   '<'
-    |   '<='
-    |   '>'
-    |   '>='
+file
+    : NL* (assignment (NL+ assignment)*)? NL* EOF
     ;
 
-COLON: ':';
+assignment
+    : targetPath ASSIGN expr
+    ;
 
-ATSYMBOL: '@';
+targetPath
+    : step+
+    ;
 
-COMMA: ',';
+step
+    : DOT IDENT LBRACK STAR RBRACK        # CollStep
+    | DOT IDENT LBRACK QMARK filterExpr RBRACK  # FilteredStep
+    | DOT IDENT                            # EdgeStep
+    ;
 
-STAR: '*';
+expr
+    : left=expr PLUS right=expr                             # ConcatExpr
+    | left=expr JOIN LBRACK key=IDENT RBRACK right=expr    # JoinKeyExpr
+    | left=expr JOIN right=expr                             # JoinExpr
+    | name=IDENT LPAREN argList? RPAREN                    # FuncExpr
+    | step+                                                 # PathExpr
+    | literal                                               # LitExpr
+    ;
 
-LAST : '!';
+argList
+    : expr (COMMA expr)*
+    ;
 
-PLUS: '+';
+filterExpr
+    : IDENT compOp scalar
+    ;
 
-EQ: '=' ;
+compOp
+    : EQ | NEQ | LTE | GTE | LT | GT
+    ;
 
-ARR_LEFT: '[';
+scalar
+    : STRING | NUMBER | BOOL
+    ;
 
-ARR_RIGHT: ']';
+literal
+    : STRING | NUMBER | BOOL
+    ;
 
-FUNCTION_LEFT: '(';
+// Lexer rules
 
-FUNCTION_RIGHT: ')';
+ASSIGN : '=' ;
+EQ     : '==' ;
+NEQ    : '!=' ;
+LTE    : '<=' ;
+GTE    : '>=' ;
+LT     : '<' ;
+GT     : '>' ;
+PLUS   : '+' ;
+JOIN   : 'join' ;
+BOOL   : 'true' | 'false' ;
+LBRACK : '[' ;
+RBRACK : ']' ;
+LPAREN : '(' ;
+RPAREN : ')' ;
+COMMA  : ',' ;
+QMARK  : '?' ;
+DOT    : '.' ;
+STAR   : '*' ;
 
-IMPORT: 'import' ;
+IDENT  : [a-zA-Z_][a-zA-Z0-9_]* ;
+NUMBER : '-'? [0-9]+ ('.' [0-9]+)? ;
+STRING : '"' (~["\\\r\n] | '\\' .)* '"' ;
 
-PACKAGE : 'package' ;
-
-SOURCE: 'source';
-
-TARGET: 'target';
-
-CLASS: 'class';
-
-IDENTIFIER: [a-zA-Z] [a-zA-Z0-9]* ;
-
-FULL_CLASSNAME : IDENTIFIER ( '.' IDENTIFIER )* ('.*')?;
-
-ATTRIBUT: '.' ('_')? ('a' .. 'z' ) (('a' .. 'z' ) | ('A' .. 'Z' ) | ('0' .. '9'))* ;
-
-NUMBER : ('0' .. '9') + ('.' ('0' .. '9') +)? ;
-
-TEXT: '"' (~["\\] | '\\' .)* '"';
-
-LINE_COMMENT : '//' ~[\r\n]* -> skip ;
-
-NL: ';';
-
-WHITESPACE : [ \r\n\t] + -> skip;
+LINE_COMMENT : '#' ~[\r\n]* -> skip ;
+NL           : [\r\n]+ ;
+WS           : [ \t]+ -> skip ;

@@ -21,6 +21,7 @@ internal object TransformEngine {
 
     private fun resolveSource(source: AbstractNode, path: PathExpr): Any? {
         return when (path) {
+            is PathExpr.Literal        -> path.value
             is PathExpr.EdgeStep       -> (source as? Node)?.findChild(path.name)
             is PathExpr.CollectionStep -> resolveCollection(source, path)
             is PathExpr.CombinedStep   -> resolveCombined(source, path)
@@ -97,6 +98,11 @@ internal object TransformEngine {
             is NodeCollection ->
                 target.addChild(resolved.deepCopy().also { it.name = targetName })
             null -> return
+            else -> {
+                var leafVal: Any? = resolved
+                for (t in rule.valueTransforms) leafVal = t(leafVal)
+                target.edge(targetName).value = leafVal
+            }
         }
     }
 }
