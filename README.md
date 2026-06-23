@@ -318,21 +318,25 @@ edges("merged").from(edges("v1") + edges("v2") using ByKey { it.edge("id").value
 
 ## External DSL — `.lam` Scripts
 
-The same transformations can be expressed as plain text scripts. Each line is one mapping rule: `TARGET = SOURCE`. Only explicitly listed fields appear in the result (whitelist semantics). The source tree is never modified.
+The same transformations can be expressed as plain-text scripts. Only explicitly listed fields appear in the result (whitelist semantics). The source tree is never modified.
 
 ### Entry Point
 
 ```kotlin
 val result = airport.transformFrom("""
     .code  = .iata
-    .stadt = .location.city
+    .city  = .location.city
 """.trimIndent())
 
 // From a file:
 val result = airport.transformFrom(File("transform.lam"))
 ```
 
-### Syntax Reference
+---
+
+### Flat Assignments
+
+Each line is one rule: `TARGET = SOURCE`. Statements are separated by newlines; blank lines and `#` comments are ignored.
 
 #### Rename and Identity
 
@@ -344,9 +348,9 @@ val result = airport.transformFrom(File("transform.lam"))
 #### Literals
 
 ```
-.version   = 1
-.format    = "airport-v2"
-.active    = true
+.version = 1
+.format  = "airport-v2"
+.active  = true
 ```
 
 #### Level-Flatten — Remove an Intermediate Level
@@ -363,7 +367,9 @@ val result = airport.transformFrom(File("transform.lam"))
 .geo.country = .location.country
 ```
 
-#### Value Transformation — Built-in Functions
+#### Value Transformation — Functions
+
+Built-in functions: `uppercase`, `lowercase`, `trim`, `toString`, `toInt`, `toDouble`.
 
 ```
 .code = lowercase(.iata)          # muc
@@ -371,55 +377,79 @@ val result = airport.transformFrom(File("transform.lam"))
 .name = trim(.rawName)
 ```
 
-Multiple functions are composed as a pipeline (innermost applied first):
+Functions are composed as a pipeline — innermost applied first:
 
 ```
-.code = trim(lowercase(.iata))    # lowercase, then trim
+.code = trim(lowercase(.iata))    # 1. lowercase  2. trim
 ```
 
-Built-in functions: `uppercase`, `lowercase`, `trim`, `toString`, `toInt`, `toDouble`.
+#### Custom Single-Arg Functions
 
-#### Custom Functions
-
-Register named functions in Kotlin, then call them by name in the script:
+Register named functions in Kotlin and call them by name in the script:
 
 ```kotlin
-val registry = FunctionRegistry.withBuiltins().also {
-    it.register("statusCode") { v ->
+val registry = FunctionRegistry.withBuiltins().also { r ->
+    r.register("statusCode") { v ->
         when (v) { "boarding" -> "B"; "departed" -> "D"; else -> "?" }
     }
 }
-
-val result = airport.transformFrom("""
-    .flights[*].status = statusCode(.aircraft[*].status)
-""".trimIndent(), registry)
+val result = airport.transformFrom(script, registry)
 ```
 
-#### Collections
+```
+.flights[*].status = statusCode(.aircraft[*].status)
+```
 
-Rules sharing the same `[*]` prefix are automatically grouped into a single collection mapping:
+#### Custom Multi-Arg Functions
+
+`registerMulti` provides all argument values as a `List<Any?>`. Use this to derive one result from multiple source fields:
+
+```kotlin
+r.registerMulti("fullName") { args ->
+    val first = args[0] as? String ?: return@registerMulti null
+    val last  = args[1] as? String ?: return@registerMulti null
+    "$first $last"
+}
+```
+
+```
+.passengers[*].name = fullName(.passengers[*].firstName, .passengers[*].lastName)
+```
+
+#### Collections — Flat Grouping
+
+Rules sharing the same `[*]` collection prefix are automatically grouped into one iteration:
 
 ```
 .flights[*].model   = .aircraft[*].type
 .flights[*].carrier = .aircraft[*].airline
+.flights[*].gate    = .aircraft[*].gate
 ```
 
-#### Filter
+#### Filter — Value Comparison
 
-`[?field==value]` selects matching elements and iterates over them (no separate `[*]` needed):
+`[?field==value]` selects elements matching a condition. Supported operators: `==`, `!=`, `<`, `<=`, `>`, `>=`.
 
 ```
-.boardingFlights[*].model = .aircraft[?status=="boarding"].type
+.boarding[*].model = .aircraft[?status=="boarding"].type
+.cheap[*].price    = .offers[?price<100].price
 ```
 
-Supported operators: `==`, `!=`, `<`, `<=`, `>`, `>=`.
+#### Filter — Field Existence
+
+`[?field]` keeps elements that have the named edge; `[?!field]` keeps elements that do not:
+
+```
+.required[*].name = .params[?!defaultValue].name    # params without a default
+.optional[*].name = .params[?defaultValue].name     # params with a default
+```
 
 #### Nested Collections
 
 ```
-.flights[*].model              = .aircraft[*].type
-.flights[*].bizPax[*].name     = .aircraft[*].passengers[?ticketClass=="Business"].lastName
-.flights[*].bizPax[*].seat     = .aircraft[*].passengers[?ticketClass=="Business"].seat
+.flights[*].model          = .aircraft[*].type
+.flights[*].bizPax[*].name = .aircraft[*].passengers[?ticketClass=="Business"].lastName
+.flights[*].bizPax[*].seat = .aircraft[*].passengers[?ticketClass=="Business"].seat
 ```
 
 #### Combining Sources with `+` and `join`
@@ -427,7 +457,7 @@ Supported operators: `==`, `!=`, `<`, `<=`, `>`, `>=`.
 `+` concatenates two collections (Concat):
 
 ```
-.all[*].x = .listA[*].x + .listB[*].x
+.all[*].name = .crew[*].name + .passengers[*].name
 ```
 
 `join` merges two collections by matching elements:
@@ -439,51 +469,184 @@ Supported operators: `==`, `!=`, `<`, `<=`, `>`, `>=`.
 .merged[*] = .a[*] join[code] .b[*]     # ByKey on field "code"
 ```
 
-#### Comments and Blank Lines
+---
+
+### Block Syntax
+
+A block opens an explicit collection scope. Inside the block, paths are **relative to the current element** — no repeated collection prefix needed. Blocks unlock capabilities not available in flat assignments.
 
 ```
-# This is a comment
-.code = .iata
-
-# Another comment
-.name = .name
+.TARGET[*] from .SOURCE[*] {
+    .field1 = .field1
+    .field2 = .otherField
+}
 ```
+
+#### Literals in Blocks
+
+Literals can be assigned at collection level, which is impossible with flat assignments:
+
+```
+.flights[*] from .aircraft[*] {
+    .model   = .type
+    .carrier = .airline
+    .version = "v2"     # literal — works because the source scope is already open
+    .active  = true
+}
+```
+
+#### Filter in the Block Head
+
+Both the target and source accept filters:
+
+```
+# Source filter — iterate only matching elements
+.boarding[*] from .aircraft[?status=="boarding"] {
+    .model = .type
+    .gate  = .gate
+}
+
+# Existence filters
+.required[*] from .params[?!defaultValue] {
+    .name = .name
+    .type = .type.name
+}
+.optional[*] from .params[?defaultValue] {
+    .name    = .name
+    .type    = .type.name
+    .default = .defaultValue
+}
+```
+
+#### Optional Source Paths — Null-Skip
+
+If a source path does not resolve (edge absent), the assignment is silently skipped. No error, no empty node created:
+
+```
+.functions[*] from .operations[*] {
+    .name                = .name
+    .returnType.name     = .returnType.typeName      # skipped if .returnType is absent
+    .returnType.nullable = .returnType.nullable      # skipped if .returnType is absent
+}
+```
+
+#### Nested Blocks
+
+Blocks can be nested to arbitrary depth:
+
+```
+.flights[*] from .aircraft[*] {
+    .model   = .type
+    .carrier = .airline
+
+    .bizPax[*] from .passengers[?ticketClass=="Business"] {
+        .name = .lastName
+        .seat = .seat
+    }
+}
+```
+
+#### Multiple Blocks — Append to the Same Collection
+
+Several blocks with the same target name append their elements in order. This is how to merge elements from different source collections with different shapes into one target:
+
+```
+# Required params first, then relationships, then optional params
+.constructorParams[*] from .attributes[?!defaultValue] {
+    .name       = .name
+    .mutability = "VAL"
+    .type.name  = .type.typeName
+}
+.constructorParams[*] from .relationships[?multiplicity=="MANY_TO_ONE"] {
+    .name       = .name
+    .mutability = "VAL"
+    .type.name  = .target
+}
+.constructorParams[*] from .attributes[?defaultValue] {
+    .name       = .name
+    .mutability = "VAR"
+    .type.name  = .type.typeName
+    .default    = formatDefault(.type.typeName, .defaultValue)
+}
+```
+
+#### Functions Returning a Node or NodeCollection
+
+A registered function may return a `Node` or `NodeCollection`. The result is inserted as a child subtree instead of a leaf value:
+
+```kotlin
+r.registerMulti("nameAndEmail") { args ->
+    val name  = args[0] as? String ?: return@registerMulti null
+    val email = args[1] as? String
+    NodeCollection().also { col ->
+        col.add().also { it.edge("label").value = "Name";  it.edge("value").value = name  }
+        if (email != null)
+            col.add().also { it.edge("label").value = "Email"; it.edge("value").value = email }
+    }
+}
+```
+
+```
+.persons[*] from .contacts[*] {
+    .fullName = .name
+    .details  = nameAndEmail(.name, .email)    # inserts a NodeCollection as child "details"
+}
+```
+
+---
 
 ### Complete Example
 
 ```
 # airport-transform.lam
 
-.code  = .iata
-.stadt = .location.city
+.code = .iata
+.city = .location.city
 
-.flights[*].modell     = .aircraft[*].type
-.flights[*].carrier    = .aircraft[*].airline
-.flights[*].status     = statusCode(.aircraft[*].status)
-.flights[*].details.tor = .aircraft[*].gate
-.flights[*].details.ken = .aircraft[*].registration
+.flights[*] from .aircraft[*] {
+    .model   = .type
+    .carrier = .airline
+    .status  = statusCode(.status)
 
-.flights[*].bizPax[*].name = .aircraft[*].passengers[?ticketClass=="Business"].lastName
-.flights[*].bizPax[*].sitz = .aircraft[*].passengers[?ticketClass=="Business"].seat
+    .details.gate         = .gate
+    .details.registration = .registration
+
+    .bizPax[*] from .passengers[?ticketClass=="Business"] {
+        .name = .lastName
+        .seat = .seat
+    }
+}
+
+# Separate block for economy passengers — appends to .flights[*].ecoPax
+# (could also be a second nested block inside the flights block above)
 ```
 
 ```kotlin
-val registry = FunctionRegistry.withBuiltins().also {
-    it.register("statusCode") { v ->
+val registry = FunctionRegistry.withBuiltins().also { r ->
+    r.register("statusCode") { v ->
         when (v) { "boarding" -> "B"; "departed" -> "D"; else -> "?" }
     }
 }
 val result = airport.transformFrom(File("airport-transform.lam"), registry)
 ```
 
+---
+
 ### Internal DSL vs. External DSL
 
-| Capability                         | Internal DSL (`transform { }`) | External DSL (`.lam`)       |
-|------------------------------------|--------------------------------|-----------------------------|
-| Rename, flatten, insert            | Yes                            | Yes                         |
-| Value transformation               | Any Kotlin lambda (`then`)     | Named functions via registry |
-| Node-level transformation          | `apply { node -> ... }`        | —                           |
-| Filter                             | `where { predicate }`          | `[?field==value]`           |
-| Combine collections                | `+` / `using`                  | `+` / `join[key]`           |
-| Stored in version control as text  | No                             | Yes                         |
-| Arbitrary Kotlin logic             | Yes                            | No                          |
+| Capability                              | Internal DSL (`transform { }`)    | External DSL (`.lam`)                    |
+|-----------------------------------------|------------------------------------|------------------------------------------|
+| Rename, flatten, insert                 | Yes                                | Yes                                      |
+| Literals at collection level            | Yes (always)                       | Yes — requires block syntax              |
+| Value transformation                    | Any Kotlin lambda (`then`)         | Named functions via registry             |
+| Multi-arg functions                     | —                                  | `fn(path1, path2)` via `registerMulti`  |
+| Functions returning Node/NodeCollection | —                                  | Yes — result inserted as child subtree  |
+| Node-level transformation               | `apply { node -> ... }`            | —                                        |
+| Filter by value                         | `where { predicate }`              | `[?field==value]`                        |
+| Filter by field existence               | `where { it.hasEdge("f") }`       | `[?field]` / `[?!field]`                |
+| Null-skip for optional source paths     | —                                  | Yes — missing edge silently skips rule  |
+| Multiple sources → one collection       | Manual in Kotlin                   | Multiple blocks with same target name    |
+| Nested collection scopes                | Nested `edges(...).from(...)` blocks | Nested `[*] from [*] { }` blocks      |
+| Combine collections                     | `+` / `using`                      | `+` / `join[key]`                        |
+| Stored in version control as text       | No                                 | Yes                                      |
+| Arbitrary Kotlin logic                  | Yes                                | No                                       |
