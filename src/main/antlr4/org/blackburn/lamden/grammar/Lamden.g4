@@ -3,11 +3,31 @@ grammar Lamden;
 // Parser rules
 
 file
-    : NL* (assignment (NL+ assignment)*)? NL* EOF
+    : NL* (statement (NL+ statement)*)? NL* EOF
+    ;
+
+statement
+    : assignment    # AssignmentStmt
+    | collBlock     # CollBlockStmt
     ;
 
 assignment
     : targetPath ASSIGN expr
+    ;
+
+// Block-Syntax: .target[*] from .source[*] { ... }
+// Ermöglicht Literale, geschachtelte Blöcke und bedingte Verzweigung über Filter.
+// Mehrere Blöcke mit gleichem Ziel-Collection-Namen werden angehängt (implizites Concat).
+collBlock
+    : blockHead FROM blockHead NL* LBRACE NL*
+      (statement (NL+ statement)*)?
+      NL* RBRACE
+    ;
+
+// Kopf eines Collection-Blocks (nur Collection-Steps, keine Edge-Steps)
+blockHead
+    : DOT IDENT LBRACK STAR RBRACK                          # PlainBlockHead
+    | DOT IDENT LBRACK QMARK filterExpr RBRACK              # FilteredBlockHead
     ;
 
 targetPath
@@ -34,7 +54,9 @@ argList
     ;
 
 filterExpr
-    : IDENT compOp scalar
+    : IDENT compOp scalar   # CompareFilterExpr
+    | BANG IDENT            # NotExistsFilterExpr
+    | IDENT                 # ExistsFilterExpr
     ;
 
 compOp
@@ -52,6 +74,7 @@ literal
 // Lexer rules
 
 ASSIGN : '=' ;
+BANG   : '!' ;
 EQ     : '==' ;
 NEQ    : '!=' ;
 LTE    : '<=' ;
@@ -59,7 +82,10 @@ GTE    : '>=' ;
 LT     : '<' ;
 GT     : '>' ;
 PLUS   : '+' ;
+LBRACE : '{' ;
+RBRACE : '}' ;
 JOIN   : 'join' ;
+FROM   : 'from' ;
 BOOL   : 'true' | 'false' ;
 LBRACK : '[' ;
 RBRACK : ']' ;

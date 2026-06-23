@@ -4,21 +4,54 @@ import org.blackburn.lamden.dsl.ast.*
 import org.blackburn.lamden.treemodel.CollectionMergeStrategy
 import org.blackburn.lamden.treemodel.Node
 import org.blackburn.lamden.transform.PathExpr
+import org.blackburn.lamden.transform.RuleSource
 import org.blackburn.lamden.transform.TransformRule
 
 internal class DslCompiler(private val registry: FunctionRegistry) {
 
-    fun compile(assignments: List<AstAssignment>): List<TransformRule> = groupRules(assignments)
+    fun compile(statements: List<AstStatement>): List<TransformRule> {
+        val result = mutableListOf<TransformRule>()
+        // Flat-Zuweisungen werden für Rückwärts-Kompatibilität per groupRules verarbeitet.
+        // CollectionBlöcke werden direkt kompiliert, in der Reihenfolge ihres Auftretens.
+        val pending = mutableListOf<AstStatement.Assignment>()
 
-    // Groups flat assignments into a hierarchical TransformRule list by shared collection scopes.
-    private fun groupRules(assignments: List<AstAssignment>): List<TransformRule> {
+        for (stmt in statements) {
+            when (stmt) {
+                is AstStatement.Assignment -> pending += stmt
+                is AstStatement.CollectionBlock -> {
+                    result += groupRules(pending)
+                    pending.clear()
+                    result += compileCollectionBlock(stmt)
+                }
+            }
+        }
+        result += groupRules(pending)
+        return result
+    }
+
+    // -------------------------------------------------------------------------
+    // Block-Syntax: direkte Kompilierung
+    // -------------------------------------------------------------------------
+
+    private fun compileCollectionBlock(block: AstStatement.CollectionBlock): TransformRule {
+        val targetStep = PathExpr.CollectionStep(block.target.name, block.target.filter?.let { makeFilter(it) })
+        val sourceStep = PathExpr.CollectionStep(block.source.name, block.source.filter?.let { makeFilter(it) })
+        val subRules   = compile(block.body).toMutableList()
+        return TransformRule(targetStep, RuleSource.Single(sourceStep), subRules, appendToTarget = true)
+    }
+
+    // -------------------------------------------------------------------------
+    // Flat-Zuweisung: Gruppierungs-Algorithmus (Rückwärts-Kompatibilität)
+    // -------------------------------------------------------------------------
+
+    private fun groupRules(assignments: List<AstStatement.Assignment>): List<TransformRule> {
         val result = mutableListOf<TransformRule>()
 
-        // Leaf rules: target has no Collection steps at all
+        // Leaf-Regeln: kein Collection-Step im Ziel
         assignments.filter { a -> a.target.none { it is AstStep.Collection } }
             .forEach { result += compileLeafAssignment(it) }
 
-        // Collection rules: target's first step is a Collection
+        // Collection-Regeln: erster Ziel-Step ist eine Collection
         assignments.filter { a -> a.target.first() is AstStep.Collection }
             .groupBy { a ->
                 val tColl = a.target.first() as AstStep.Collection
@@ -34,12 +67,12 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
                     val newTarget = a.target.drop(1)
                     val newSource = stripSourceCollection(a.source)
                     if (newTarget.isEmpty() || newSource == null) null
-                    else AstAssignment(newTarget, newSource)
+                    else AstStatement.Assignment(newTarget, newSource)
                 }
 
                 result += TransformRule(
-                    target = PathExpr.CollectionStep(tColl.name, tColl.filter?.let { makeFilter(it) }),
-                    source = sourcePath,
+                    target   = PathExpr.CollectionStep(tColl.name, tColl.filter?.let { makeFilter(it) }),
+                    source   = RuleSource.Single(sourcePath),
                     subRules = if (stripped.isEmpty()) mutableListOf()
                                else groupRules(stripped).toMutableList()
                 )
@@ -48,19 +81,63 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
         return result
     }
 
-    // Leaf assignment: target is a sequence of Edge steps.
-    private fun compileLeafAssignment(a: AstAssignment): TransformRule {
+    private fun compileLeafAssignment(a: AstStatement.Assignment): TransformRule {
         val targetPath = compileEdgePath(a.target.map { it as AstStep.Edge })
-        val (sourcePath, transforms) = compileLeafSource(a.source)
-        return TransformRule(targetPath, sourcePath, transforms.toMutableList())
+        val source     = compileSource(a.source)
+        return TransformRule(targetPath, source)
     }
+
+    // -------------------------------------------------------------------------
+    // Quell-Ausdruck kompilieren
+    // -------------------------------------------------------------------------
+
+    private fun compileSource(expr: AstExpr): RuleSource = when (expr) {
+        is AstExpr.Literal  -> RuleSource.Single(PathExpr.Literal(expr.value))
+        is AstExpr.Path     -> RuleSource.Single(compilePath(expr.steps))
+        is AstExpr.FuncCall -> compileFuncCall(expr)
+        else                -> error("Ungültiger Leaf-Source: $expr")
+    }
+
+    private fun compileFuncCall(func: AstExpr.FuncCall): RuleSource =
+        if (func.args.size > 1) compileMultiArgFn(func)
+        else                    peelFunctions(func)
+
+    /** Mehrstellige Funktion: alle Argumente werden zu Pfaden kompiliert. */
+    private fun compileMultiArgFn(func: AstExpr.FuncCall): RuleSource.Multi {
+        val paths = func.args.map { compileSinglePathExpr(it) }
+        return RuleSource.Multi(paths, registry.getMulti(func.name))
+    }
+
+    /** Pipeline einstelliger Funktionen: von außen nach innen schälen. */
+    private fun peelFunctions(func: AstExpr.FuncCall): RuleSource.Single {
+        val transforms = mutableListOf<(Any?) -> Any?>()
+        var current: AstExpr = func
+        while (true) {
+            val fc = current as? AstExpr.FuncCall ?: break
+            require(fc.args.size == 1) { "Nur einstellige Funktionen in Pipeline: '${fc.name}'" }
+            transforms.add(registry.getSingle(fc.name))
+            current = fc.args.single()
+        }
+        transforms.reverse()
+        val basePath = compileSinglePathExpr(current)
+        return RuleSource.Single(basePath, transforms)
+    }
+
+    private fun compileSinglePathExpr(expr: AstExpr): PathExpr = when (expr) {
+        is AstExpr.Literal  -> PathExpr.Literal(expr.value)
+        is AstExpr.Path     -> compilePath(expr.steps)
+        else -> error("Nur Pfade und Literale als Funktionsargumente zulässig: $expr")
+    }
+
+    // -------------------------------------------------------------------------
+    // Hilfsmethoden (Pfad-Kompilierung, Gruppierung)
+    // -------------------------------------------------------------------------
 
     private fun compileEdgePath(steps: List<AstStep.Edge>): PathExpr = when {
         steps.size == 1 -> PathExpr.EdgeStep(steps.single().name)
         else            -> PathExpr.Chain(steps.map { PathExpr.EdgeStep(it.name) })
     }
 
-    // Resolve the collection-level PathExpr for a source expression.
     private fun compileCollectionSource(source: AstExpr): PathExpr = when (source) {
         is AstExpr.Path -> {
             val step = source.steps.first { it is AstStep.Collection } as AstStep.Collection
@@ -83,10 +160,9 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
             }
             PathExpr.CombinedStep(listOf(left, right), strategy)
         }
-        else -> error("Cannot derive collection source from $source")
+        else -> error("Kann Collection-Quelle nicht aus $source ableiten")
     }
 
-    // Strip the first Collection step from a source expression (returns element-level source).
     private fun stripSourceCollection(source: AstExpr): AstExpr? = when (source) {
         is AstExpr.Path -> {
             val idx = source.steps.indexOfFirst { it is AstStep.Collection }
@@ -101,10 +177,9 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
                     ?.let { AstExpr.FuncCall(source.name, listOf(it)) }
             } else null
         }
-        else -> null  // Concat/Join/Literal: no element-level path
+        else -> null
     }
 
-    // Grouping key for the source expression at the collection level.
     private fun sourceCollKey(source: AstExpr): Any = when (source) {
         is AstExpr.Path -> {
             val idx = source.steps.indexOfFirst { it is AstStep.Collection }
@@ -112,29 +187,6 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
         }
         is AstExpr.FuncCall -> if (source.args.size == 1) sourceCollKey(source.args.single()) else source
         else -> source
-    }
-
-    // Compile a leaf-level source to (PathExpr, transforms).
-    private fun compileLeafSource(source: AstExpr): Pair<PathExpr, List<(Any?) -> Any?>> = when (source) {
-        is AstExpr.Literal  -> Pair(PathExpr.Literal(source.value), emptyList())
-        is AstExpr.Path     -> Pair(compilePath(source.steps), emptyList())
-        is AstExpr.FuncCall -> peelFunctions(source)
-        else                -> error("Unsupported leaf source: $source")
-    }
-
-    // Unwrap nested function calls: trim(lowercase(.x)) → (path=.x, transforms=[lowercase, trim])
-    private fun peelFunctions(func: AstExpr.FuncCall): Pair<PathExpr, List<(Any?) -> Any?>> {
-        val transforms = mutableListOf<(Any?) -> Any?>()
-        var current: AstExpr = func
-        while (true) {
-            val fc = current as? AstExpr.FuncCall ?: break
-            require(fc.args.size == 1) { "Nur einstellige Funktionen unterstützt: '${fc.name}'" }
-            transforms.add(registry.get(fc.name))
-            current = fc.args.single()
-        }
-        transforms.reverse()  // innermost function first
-        val (basePath, baseTransforms) = compileLeafSource(current)
-        return Pair(basePath, baseTransforms + transforms)
     }
 
     private fun compilePath(steps: List<AstStep>): PathExpr {
@@ -147,9 +199,14 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
         return if (exprs.size == 1) exprs.single() else PathExpr.Chain(exprs)
     }
 
-    private fun makeFilter(f: AstFilterExpr): (Node) -> Boolean = { node ->
-        val actual = node.edge(f.field).value
-        compareValues(actual, f.op, f.value)
+    private fun makeFilter(f: AstFilterExpr): (Node) -> Boolean = when (f) {
+        is AstFilterExpr.Compare -> { node ->
+            val actual = node.edge(f.field).value
+            compareValues(actual, f.op, f.value)
+        }
+        is AstFilterExpr.Exists -> { node ->
+            node.hasEdge(f.field) != f.negated
+        }
     }
 
     private fun compareValues(a: Any?, op: String, b: Any): Boolean = when (op) {

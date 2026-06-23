@@ -288,6 +288,46 @@ class TestDsl {
         assertEquals("Flughafen München International", result.edge("name").value)
     }
 
+    // --- hasEdge-Filter ---
+
+    @Test
+    fun existenzFilterBehaeltNurElementeMitFeld() {
+        val source = Node()
+        source.edges("items").add().also { it.edge("name").value = "A"; it.edge("optional").value = "x" }
+        source.edges("items").add().also { it.edge("name").value = "B" }
+        source.edges("items").add().also { it.edge("name").value = "C"; it.edge("optional").value = "y" }
+
+        val result = source.transformFrom("""
+            .hits[*] from .items[?optional] {
+                .name = .name
+            }
+        """.trimIndent())
+
+        val hits = result.findChild("hits") as NodeCollection
+        assertEquals(2, hits.size())
+        assertEquals("A", hits.toList()[0].edge("name").value)
+        assertEquals("C", hits.toList()[1].edge("name").value)
+    }
+
+    @Test
+    fun negierterExistenzFilterBehaeltNurElementeOhneFeld() {
+        val source = Node()
+        source.edges("items").add().also { it.edge("name").value = "A"; it.edge("optional").value = "x" }
+        source.edges("items").add().also { it.edge("name").value = "B" }
+        source.edges("items").add().also { it.edge("name").value = "C" }
+
+        val result = source.transformFrom("""
+            .hits[*] from .items[?!optional] {
+                .name = .name
+            }
+        """.trimIndent())
+
+        val hits = result.findChild("hits") as NodeCollection
+        assertEquals(2, hits.size())
+        assertEquals("B", hits.toList()[0].edge("name").value)
+        assertEquals("C", hits.toList()[1].edge("name").value)
+    }
+
     // --- Vollständiges Beispiel ---
 
     @Test

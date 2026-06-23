@@ -14,14 +14,14 @@ class TransformBuilder {
 
     // Simple rule (no sub-rules): edge("x") from edge("y")
     infix fun PathExpr.from(source: PathExpr): RuleContext {
-        val rule = TransformRule(this, source)
+        val rule = TransformRule(this, RuleSource.Single(source))
         rules += rule
         return RuleContext(rule)
     }
 
     // Collection rule with nested block: edges("x").from(edges("y")) { ... }
     fun PathExpr.from(source: PathExpr, block: TransformBuilder.() -> Unit): RuleContext {
-        val rule = TransformRule(this, source)
+        val rule = TransformRule(this, RuleSource.Single(source))
         val sub = TransformBuilder()
         sub.block()
         rule.subRules += sub.rules
@@ -32,12 +32,12 @@ class TransformBuilder {
 
 class RuleContext internal constructor(private val rule: TransformRule) {
     infix fun then(f: (Any?) -> Any?): RuleContext {
-        rule.valueTransforms += f
+        (rule.source as RuleSource.Single).transforms += f
         return this
     }
 
     infix fun apply(f: (Node) -> Node): RuleContext {
-        rule.nodeTransform = f
+        (rule.source as RuleSource.Single).nodeTransform = f
         return this
     }
 }

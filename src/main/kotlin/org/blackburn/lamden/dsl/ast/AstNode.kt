@@ -5,7 +5,12 @@ sealed class AstStep {
     data class Collection(val name: String, val filter: AstFilterExpr?) : AstStep()
 }
 
-data class AstFilterExpr(val field: String, val op: String, val value: Any)
+sealed class AstFilterExpr {
+    /** Wertvergleich: `[?field == "x"]` */
+    data class Compare(val field: String, val op: String, val value: Any) : AstFilterExpr()
+    /** Existenzprüfung: `[?field]` (hat Edge) oder `[?!field]` (hat Edge nicht) */
+    data class Exists(val field: String, val negated: Boolean) : AstFilterExpr()
+}
 
 sealed class AstExpr {
     data class Literal(val value: Any) : AstExpr()
@@ -15,4 +20,16 @@ sealed class AstExpr {
     data class Join(val left: AstExpr, val right: AstExpr, val key: String?) : AstExpr()
 }
 
-data class AstAssignment(val target: List<AstStep>, val source: AstExpr)
+/** Ein Statement ist entweder eine Flat-Zuweisung oder ein Block mit explizitem Collection-Scope. */
+sealed class AstStatement {
+    data class Assignment(
+        val target: List<AstStep>,
+        val source: AstExpr
+    ) : AstStatement()
+
+    data class CollectionBlock(
+        val target: AstStep.Collection,
+        val source: AstStep.Collection,
+        val body:   List<AstStatement>
+    ) : AstStatement()
+}

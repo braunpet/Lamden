@@ -17,8 +17,8 @@ fun Node.transformFrom(
     val parser  = LamdenParser(tokens)
     val tree    = parser.file()
 
-    val assignments = AstBuilder().build(tree)
-    val rules       = DslCompiler(registry).compile(assignments)
+    val statements = AstBuilder().build(tree)
+    val rules      = DslCompiler(registry).compile(statements)
 
     return TransformEngine.evaluate(this, rules).also { it.name = this.name }
 }

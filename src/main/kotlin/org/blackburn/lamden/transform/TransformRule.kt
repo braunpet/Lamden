@@ -1,11 +1,10 @@
 package org.blackburn.lamden.transform
 
-import org.blackburn.lamden.treemodel.Node
-
 class TransformRule(
     val target: PathExpr,
-    val source: PathExpr,
-    val valueTransforms: MutableList<(Any?) -> Any?> = mutableListOf(),
-    var nodeTransform: ((Node) -> Node)? = null,
-    val subRules: MutableList<TransformRule> = mutableListOf()
+    val source: RuleSource,
+    val subRules: MutableList<TransformRule> = mutableListOf(),
+    /** true → an eine bereits vorhandene Ziel-Collection anhängen (Block-Syntax).
+     *  false → immer eine neue Collection anlegen (Flat-Assignment, Rückwärts-Kompatibilität). */
+    val appendToTarget: Boolean = false
 )

@@ -5,13 +5,32 @@ import org.blackburn.lamden.grammar.LamdenParser
 
 internal class AstBuilder {
 
-    fun build(ctx: LamdenParser.FileContext): List<AstAssignment> =
-        ctx.assignment().map { buildAssignment(it) }
+    fun build(ctx: LamdenParser.FileContext): List<AstStatement> =
+        ctx.statement().map { buildStatement(it) }
 
-    private fun buildAssignment(ctx: LamdenParser.AssignmentContext): AstAssignment {
+    private fun buildStatement(ctx: LamdenParser.StatementContext): AstStatement = when (ctx) {
+        is LamdenParser.AssignmentStmtContext -> buildAssignment(ctx.assignment())
+        is LamdenParser.CollBlockStmtContext  -> buildCollBlock(ctx.collBlock())
+        else -> error("Unbekannter Statement-Typ: ${ctx::class.simpleName}")
+    }
+
+    private fun buildAssignment(ctx: LamdenParser.AssignmentContext): AstStatement.Assignment {
         val target = ctx.targetPath().step().map { buildStep(it) }
         val source = buildExpr(ctx.expr())
-        return AstAssignment(target, source)
+        return AstStatement.Assignment(target, source)
+    }
+
+    private fun buildCollBlock(ctx: LamdenParser.CollBlockContext): AstStatement.CollectionBlock {
+        val target = buildBlockHead(ctx.blockHead(0))
+        val source = buildBlockHead(ctx.blockHead(1))
+        val body   = ctx.statement().map { buildStatement(it) }
+        return AstStatement.CollectionBlock(target, source, body)
+    }
+
+    private fun buildBlockHead(ctx: LamdenParser.BlockHeadContext): AstStep.Collection = when (ctx) {
+        is LamdenParser.PlainBlockHeadContext    -> AstStep.Collection(ctx.IDENT().text, null)
+        is LamdenParser.FilteredBlockHeadContext -> AstStep.Collection(ctx.IDENT().text, buildFilter(ctx.filterExpr()))
+        else -> error("Unbekannter BlockHead-Typ: ${ctx::class.simpleName}")
     }
 
     private fun buildStep(ctx: LamdenParser.StepContext): AstStep = when (ctx) {
@@ -21,11 +40,14 @@ internal class AstBuilder {
         else                                -> error("Unbekannter Step-Typ: ${ctx::class.simpleName}")
     }
 
-    private fun buildFilter(ctx: LamdenParser.FilterExprContext): AstFilterExpr {
-        val field = ctx.IDENT().text
-        val op    = ctx.compOp().text
-        val value = parseScalar(ctx.scalar())
-        return AstFilterExpr(field, op, value)
+    private fun buildFilter(ctx: LamdenParser.FilterExprContext): AstFilterExpr = when (ctx) {
+        is LamdenParser.CompareFilterExprContext   ->
+            AstFilterExpr.Compare(ctx.IDENT().text, ctx.compOp().text, parseScalar(ctx.scalar()))
+        is LamdenParser.ExistsFilterExprContext    ->
+            AstFilterExpr.Exists(ctx.IDENT().text, negated = false)
+        is LamdenParser.NotExistsFilterExprContext ->
+            AstFilterExpr.Exists(ctx.IDENT().text, negated = true)
+        else -> error("Unbekannter FilterExpr-Typ: ${ctx::class.simpleName}")
     }
 
     private fun buildExpr(ctx: LamdenParser.ExprContext): AstExpr = when (ctx) {

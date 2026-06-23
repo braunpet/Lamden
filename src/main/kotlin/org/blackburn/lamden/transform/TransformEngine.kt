@@ -11,14 +11,24 @@ internal object TransformEngine {
     }
 
     private fun applyRule(source: Node, rule: TransformRule, target: Node) {
-        val value = resolveSource(source, rule.source) ?: return
         val steps = when (val t = rule.target) {
             is PathExpr.Chain -> t.steps
             else              -> listOf(t)
         }
-        writeToTarget(value, steps, rule, target)
+        when (val src = rule.source) {
+            is RuleSource.Single -> {
+                val value = resolveSource(source, src.path) ?: return
+                writeToTarget(value, steps, rule, target)
+            }
+            is RuleSource.Multi -> {
+                val args  = src.paths.map { resolveLeafValue(source, it) }
+                val value = src.fn(args) ?: return
+                writeToTarget(value, steps, rule, target)
+            }
+        }
     }
 
+    // Resolves a path to its raw node/collection/value.
     private fun resolveSource(source: AbstractNode, path: PathExpr): Any? {
         return when (path) {
             is PathExpr.Literal        -> path.value
@@ -36,6 +46,13 @@ internal object TransformEngine {
         }
     }
 
+    // For multi-arg functions: resolves a path and extracts the leaf value if it's a Node.
+    private fun resolveLeafValue(source: Node, path: PathExpr): Any? =
+        when (val resolved = resolveSource(source, path)) {
+            is Node -> if (resolved.isLeaf()) resolved.value else resolved
+            else    -> resolved
+        }
+
     private fun resolveCollection(source: AbstractNode, step: PathExpr.CollectionStep): NodeCollection? {
         val col = (source as? Node)?.findChild(step.name) as? NodeCollection ?: return null
         if (step.filter == null) return col
@@ -52,7 +69,6 @@ internal object TransformEngine {
             parts.forEach { col -> col.toList().forEach { result.addNode(it.deepCopy()) } }
             return result
         }
-        // Non-Concat strategy: merge element-wise using mergeWith with unified name
         return parts.drop(1).fold(parts[0].deepCopy() as AbstractNode) { acc, next ->
             val a = (acc as NodeCollection).also { it.name = "_" }
             val b = next.deepCopy().also { it.name = "_" }
@@ -66,13 +82,19 @@ internal object TransformEngine {
         when {
             step is PathExpr.CollectionStep -> {
                 val col = value as? NodeCollection ?: return
-                val targetCol = NodeCollection().also { it.name = step.name }
+                // appendToTarget=true (Block-Syntax): an vorhandene Collection anhängen.
+                // appendToTarget=false (Flat-Assignment): immer neue Collection anlegen.
+                val targetCol = if (rule.appendToTarget) {
+                    (current.findChild(step.name) as? NodeCollection)
+                        ?: NodeCollection().also { it.name = step.name; current.addChild(it) }
+                } else {
+                    NodeCollection().also { it.name = step.name; current.addChild(it) }
+                }
                 for (element in col.toList()) {
                     val mapped = if (rule.subRules.isNotEmpty()) evaluate(element, rule.subRules)
                                  else element.deepCopy()
                     targetCol.addNode(mapped)
                 }
-                current.addChild(targetCol)
             }
             step is PathExpr.EdgeStep && remaining.isEmpty() ->
                 placeAtEdge(value, step.name, rule, current)
@@ -81,14 +103,27 @@ internal object TransformEngine {
         }
     }
 
+    /** Schreibt ein Transform-Ergebnis (Skalar, Node oder NodeCollection) an die Ziel-Edge. */
+    private fun writeResult(result: Any?, targetName: String, rule: TransformRule, target: Node) {
+        when (result) {
+            is Node           -> target.addChild(result.deepCopy().also { it.name = targetName })
+            is NodeCollection -> target.addChild(result.deepCopy().also { it.name = targetName })
+            null              -> return
+            else              -> target.edge(targetName).value = result
+        }
+    }
+
     private fun placeAtEdge(value: Any?, targetName: String, rule: TransformRule, target: Node) {
-        val resolved = if (rule.nodeTransform != null && value is Node) rule.nodeTransform!!(value) else value
+        val single        = rule.source as? RuleSource.Single
+        val transforms    = single?.transforms ?: emptyList()
+        val nodeTransform = single?.nodeTransform
+        val resolved      = if (nodeTransform != null && value is Node) nodeTransform(value) else value
         when (resolved) {
             is Node -> when {
                 resolved.isLeaf() -> {
-                    var leafVal = resolved.value
-                    for (t in rule.valueTransforms) leafVal = t(leafVal)
-                    target.edge(targetName).value = leafVal
+                    var result: Any? = resolved.value
+                    for (t in transforms) result = t(result)
+                    writeResult(result, targetName, rule, target)
                 }
                 rule.subRules.isNotEmpty() ->
                     target.addChild(evaluate(resolved, rule.subRules).also { it.name = targetName })
@@ -99,9 +134,9 @@ internal object TransformEngine {
                 target.addChild(resolved.deepCopy().also { it.name = targetName })
             null -> return
             else -> {
-                var leafVal: Any? = resolved
-                for (t in rule.valueTransforms) leafVal = t(leafVal)
-                target.edge(targetName).value = leafVal
+                var result: Any? = resolved
+                for (t in transforms) result = t(result)
+                writeResult(result, targetName, rule, target)
             }
         }
     }
