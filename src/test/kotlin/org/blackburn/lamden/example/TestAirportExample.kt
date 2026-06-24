@@ -1,7 +1,5 @@
 package org.blackburn.lamden.example
 
-import org.blackburn.lamden.optics.Lens
-import org.blackburn.lamden.optics.Zipper
 import org.blackburn.lamden.treemodel.NodeCollection
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,74 +29,51 @@ class TestAirportExample {
     }
 
     @Test
-    fun lensExtrahiertAllePassagiereAllerFlugzeuge() {
+    fun gesamtpassagierzahlUeberAlleFlugzeuge() {
         val airport = AirportExample.build()
+        val aircraft = airport.edges("aircraft")
 
-        // Ergebnis: verschachtelte Projektion aircraft → passengers → lastName
-        val result = Lens.edges("aircraft").edges("passengers").edge("lastName").get(airport)
-        val aircraftProjection = result as NodeCollection
+        val total = (0 until aircraft.size()).sumOf { aircraft[it].edges("passengers").size() }
+        assertEquals(10, total)  // 3 + 3 + 4
 
-        // Oberste Ebene: 3 Flugzeuge
-        assertEquals(3, aircraftProjection.size())
-
-        // Gesamtzahl Passagiere: 3 + 3 + 4 = 10
-        val total = aircraftProjection.toList().sumOf { aircraft ->
-            (aircraft.findChild("passengers") as NodeCollection).size()
-        }
-        assertEquals(10, total)
-
-        // Stichprobe: erster Passagier des ersten Flugzeugs hat lastName "Müller"
-        val firstPassenger = (aircraftProjection.toList()[0].findChild("passengers") as NodeCollection).toList()[0]
-        assertEquals("Müller", (firstPassenger.findChild("lastName") as org.blackburn.lamden.treemodel.Node).value)
+        assertEquals("Müller", aircraft[0].edges("passengers")[0].edge("lastName").value)
     }
 
     @Test
-    fun lensExtrahiertGepaeckEinesFlugzeugs() {
+    fun drittesMaschineHatFuenfGepaeckstuecke() {
         val airport = AirportExample.build()
-
-        // Gepäck des dritten Flugzeugs (Swiss Air A380) – 5 Stücke
-        val luggageResult = Lens.edges("aircraft").edge("type").get(airport)
-        // aircraft[2] direkt über Zipper navigieren
-        val swissLuggage = airport.edges("aircraft")[2].edges("luggage")
-        assertEquals(5, swissLuggage.size())
+        assertEquals(5, airport.edges("aircraft")[2].edges("luggage").size())
     }
 
     @Test
-    fun zipperAendertStatusEinesFlugzeugs() {
+    fun statusKannDirektGeaendertWerden() {
         val airport = AirportExample.build()
 
-        Zipper(airport)
-            .down("aircraft").at(0)
-            .down("status")
-            .setValue("departed")
+        airport.edges("aircraft")[0].edge("status").value = "departed"
 
         assertEquals("departed", airport.edges("aircraft")[0].edge("status").value)
     }
 
     @Test
-    fun zipperFuegtPassagierHinzu() {
+    fun passagierKannDirektHinzugefuegtWerden() {
         val airport = AirportExample.build()
 
-        Zipper(airport)
-            .down("aircraft").at(1)
-            .down("passengers").add()
-            .addEdge("firstName").down("firstName").setValue("Kurt").up()
-            .addEdge("lastName").down("lastName").setValue("Meier").up()
-            .addEdge("seat").down("seat").setValue("33A").up()
-            .addEdge("ticketClass").down("ticketClass").setValue("Economy")
+        airport.edges("aircraft")[1].edges("passengers").add().also {
+            it.edge("firstName").value  = "Kurt"
+            it.edge("lastName").value   = "Meier"
+            it.edge("seat").value       = "33A"
+            it.edge("ticketClass").value = "Economy"
+        }
 
         assertEquals(4, airport.edges("aircraft")[1].edges("passengers").size())
         assertEquals("Kurt", airport.edges("aircraft")[1].edges("passengers")[3].edge("firstName").value)
     }
 
     @Test
-    fun zipperLoeschtGepaeckstueck() {
+    fun gepaeckstueckKannDirektGeloeschtWerden() {
         val airport = AirportExample.build()
 
-        // Erstes Gepäckstück des ersten Flugzeugs löschen (war: 3 Stück)
-        Zipper(airport)
-            .down("aircraft").at(0)
-            .down("luggage").remove(0)
+        airport.edges("aircraft")[0].edges("luggage").remove(0)
 
         assertEquals(2, airport.edges("aircraft")[0].edges("luggage").size())
         assertEquals("MUC-001235", airport.edges("aircraft")[0].edges("luggage")[0].edge("tag").value)

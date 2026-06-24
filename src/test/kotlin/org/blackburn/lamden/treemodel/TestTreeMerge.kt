@@ -1,7 +1,6 @@
 package org.blackburn.lamden.treemodel
 
 import org.blackburn.lamden.example.AirportExample
-import org.blackburn.lamden.optics.Lens
 import org.blackburn.lamden.treemodel.CollectionMergeStrategy.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,8 +29,8 @@ class TestTreeMerge {
     fun mergeBehältNurEineKopieBeiBeidenVorhandenenKindern() {
         val airport = AirportExample.build()
 
-        val a = Lens.edge("location").get(airport)!!
-        val b = Lens.edge("location").get(airport)!!
+        val a = airport.findChild("location")!!
+        val b = airport.findChild("location")!!
 
         val merged = a.mergeWith(b) as Node
         assertEquals(3, merged.allEdges().size)
@@ -57,12 +56,14 @@ class TestTreeMerge {
 
     @Test
     fun mergeAutoIdBasiertVereinigtFelder() {
-        val airport = AirportExample.build()
+        val airport  = AirportExample.build()
+        val aircraft = airport.findChild("aircraft") as NodeCollection
 
-        val withType    = Lens.edges("aircraft").edge("type").get(airport)!!
-        val withAirline = Lens.edges("aircraft").edge("airline").get(airport)!!
+        // Zwei Projektionen: einmal nur "type", einmal nur "airline" — jeweils mit Original-ID
+        val withType    = projectEdge(aircraft, "type")
+        val withAirline = projectEdge(aircraft, "airline")
 
-        val merged = withType.mergeWith(withAirline) as NodeCollection  // Auto = default
+        val merged = withType.mergeWith(withAirline) as NodeCollection   // Auto = default
 
         assertEquals(3, merged.size())
         assertEquals("Boeing 737-800", merged.toList()[0].edge("type").value)
@@ -73,10 +74,11 @@ class TestTreeMerge {
 
     @Test
     fun mergeAutoIdBasiertRobustBeiAndererReihenfolge() {
-        val airport = AirportExample.build()
+        val airport  = AirportExample.build()
+        val aircraft = airport.findChild("aircraft") as NodeCollection
 
-        val withType    = Lens.edges("aircraft").edge("type").get(airport)!! as NodeCollection
-        val withAirline = Lens.edges("aircraft").edge("airline").get(airport)!! as NodeCollection
+        val withType    = projectEdge(aircraft, "type")
+        val withAirline = projectEdge(aircraft, "airline")
 
         val reversed = NodeCollection().also { it.name = "aircraft" }
         withAirline.toList().reversed().forEach { reversed.addNode(it.deepCopy() as Node) }
@@ -113,12 +115,10 @@ class TestTreeMerge {
 
     @Test
     fun mergeConcatHängtElemeneteHintereinander() {
-        val airport = AirportExample.build()
+        val airport  = AirportExample.build()
+        val aircraft = airport.findChild("aircraft") as NodeCollection
 
-        val first  = Lens.edges("aircraft").get(airport)!!  // 3 Flugzeuge
-        val second = Lens.edges("aircraft").get(airport)!!  // nochmal 3
-
-        val merged = first.mergeWith(second, Concat) as NodeCollection
+        val merged = aircraft.mergeWith(aircraft, Concat) as NodeCollection
 
         assertEquals(6, merged.size())
     }
@@ -144,30 +144,31 @@ class TestTreeMerge {
 
     @Test
     fun mergeVerschiedeneStrategienJeEbene() {
-        val airport = AirportExample.build()
+        val airport  = AirportExample.build()
+        val aircraft = airport.findChild("aircraft") as NodeCollection
 
-        // Ebene 0 (aircraft):   Auto  → Flugzeuge werden per ID gematcht
-        // Ebene 1 (passengers): Concat → Passagierlisten werden aneinandergehängt
-        val a = Lens.edges("aircraft").edges("passengers").get(airport)!! as NodeCollection
-        val b = Lens.edges("aircraft").edges("passengers").get(airport)!! as NodeCollection
+        // Projektion: jedes Flugzeug behält nur seine "passengers"-Collection, ID bleibt erhalten
+        val a = projectChildCollection(aircraft, "passengers")
+        val b = projectChildCollection(aircraft, "passengers")
 
+        // Ebene 0 (aircraft): Auto → per ID matchen
+        // Ebene 1 (passengers): Concat → Passagierlisten anhängen
         val merged = a.mergeWith(b, Auto, Concat) as NodeCollection
 
         // 3 Flugzeuge (Auto, ID-basiert)
         assertEquals(3, merged.size())
 
-        // aircraft[0] hatte 3 Passagiere → nach Concat jetzt 6
+        // aircraft[0] hatte 3 Passagiere → nach Concat 6
         val passengers0 = merged.toList()[0].findChild("passengers") as NodeCollection
         assertEquals(6, passengers0.size())
 
-        // aircraft[2] hatte 4 Passagiere → nach Concat jetzt 8
+        // aircraft[2] hatte 4 Passagiere → nach Concat 8
         val passengers2 = merged.toList()[2].findChild("passengers") as NodeCollection
         assertEquals(8, passengers2.size())
     }
 
     @Test
     fun mergeLetzteStrategieWirdWiederholt() {
-        // Nur eine Strategie angegeben → gilt für alle Ebenen
         val a = NodeCollection().also { it.name = "outer" }
         val inner1 = NodeCollection().also { it.name = "inner" }
         inner1.add().also { it.edge("v").value = "a1" }
@@ -204,5 +205,29 @@ class TestTreeMerge {
         assertEquals("B2",    merged.toList()[1].edge("code").value)
         assertEquals(20,      merged.toList()[1].edge("price").value)
         assertEquals("Beta",  merged.toList()[1].edge("label").value)
+    }
+
+    // --- Hilfsfunktionen ---
+
+    /** Erzeugt eine Projektion: Collection mit denselben IDs, aber nur dem benannten Leaf-Edge. */
+    private fun projectEdge(source: NodeCollection, edgeName: String): NodeCollection {
+        val result = NodeCollection().also { it.name = source.name }
+        source.toList().forEach { node ->
+            val projected = Node().also { it.id = node.id }
+            projected.addChild(node.findChild(edgeName)!!.deepCopy())
+            result.addNode(projected)
+        }
+        return result
+    }
+
+    /** Erzeugt eine Projektion: Collection mit denselben IDs, aber nur der benannten Kind-Collection. */
+    private fun projectChildCollection(source: NodeCollection, childName: String): NodeCollection {
+        val result = NodeCollection().also { it.name = source.name }
+        source.toList().forEach { node ->
+            val projected = Node().also { it.id = node.id }
+            node.findChild(childName)?.let { projected.addChild(it.deepCopy()) }
+            result.addNode(projected)
+        }
+        return result
     }
 }
