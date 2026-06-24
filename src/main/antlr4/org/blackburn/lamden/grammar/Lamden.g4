@@ -15,13 +15,20 @@ assignment
     : targetPath ASSIGN expr
     ;
 
-// Block-Syntax: .target[*] from .source[*] { ... }
-// Ermöglicht Literale, geschachtelte Blöcke und bedingte Verzweigung über Filter.
+// Block-Syntax: .target[*] from <blockSource> { ... }
 // Mehrere Blöcke mit gleichem Ziel-Collection-Namen werden angehängt (implizites Concat).
 collBlock
-    : blockHead FROM blockHead NL* LBRACE NL*
+    : blockHead FROM blockSource NL* LBRACE NL*
       (statement (NL+ statement)*)?
       NL* RBRACE
+    ;
+
+// Quelle eines Collection-Blocks: einfach, joined oder konkateniert
+blockSource
+    : left=blockSource PLUS right=blockHead                              # ConcatBlockSource
+    | left=blockHead JOIN LBRACK key=IDENT RBRACK right=blockHead       # JoinKeyBlockSource
+    | left=blockHead JOIN right=blockHead                                # JoinBlockSource
+    | blockHead                                                          # SingleBlockSource
     ;
 
 // Kopf eines Collection-Blocks (nur Collection-Steps, keine Edge-Steps)
@@ -54,9 +61,17 @@ argList
     ;
 
 filterExpr
-    : IDENT compOp scalar   # CompareFilterExpr
-    | BANG IDENT            # NotExistsFilterExpr
-    | IDENT                 # ExistsFilterExpr
+    : IDENT compOp scalar                     # CompareFilterExpr
+    | BANG IDENT                              # NotExistsFilterExpr
+    | IDENT LPAREN filterCallArgs? RPAREN     # PredicateFilterExpr
+    | IDENT                                   # ExistsFilterExpr
+    ;
+
+filterCallArgs : filterCallArg (COMMA filterCallArg)* ;
+
+filterCallArg
+    : DOT IDENT (DOT IDENT)*    # PathFilterArg
+    | scalar                     # ScalarFilterArg
     ;
 
 compOp

@@ -220,6 +220,29 @@ val result = airport.transform {
 // result.edge("geo").edge("city").value == "Munich"
 ```
 
+### Literals
+
+Assign a constant value directly with `from "..."`, `from 42`, or `from true`. The explicit `literal()` builder function is equivalent:
+
+```kotlin
+val result = airport.transform {
+    edge("kind")    from "ENUM_CLASS"
+    edge("version") from 2
+    edge("active")  from true
+    edge("pi")      from literal(3.14)   // explicit form
+}
+```
+
+Literals work inside collection blocks too:
+
+```kotlin
+edges("flights").from(edges("aircraft")) {
+    edge("model")   from edge("type")
+    edge("version") from "v2"      // constant on every element
+    edge("active")  from true
+}
+```
+
 ### Value Transformation with `then`
 
 `then` applies a function to the leaf value. Multiple `then` calls form a pipeline:
@@ -230,6 +253,28 @@ val result = airport.transform {
     edge("tag")  from edge("iata") then { it.toString().lowercase() } then { "[$it]" }
 }
 // code = "muc", tag = "[muc]"
+```
+
+### Multi-Arg Functions with `multi`
+
+`multi` derives one result from several source fields. The lambda receives all resolved values as a `List<Any?>`:
+
+```kotlin
+val result = source.transform {
+    edge("fullName") from multi(edge("firstName"), edge("lastName")) { args ->
+        "${args[0]} ${args[1]}"
+    }
+}
+```
+
+`multi` works inside collection blocks, with each element as the resolution scope:
+
+```kotlin
+edges("flights").from(edges("aircraft")) {
+    edge("label") from multi(edge("airline"), edge("type")) { args ->
+        "${args[0]}: ${args[1]}"
+    }
+}
 ```
 
 ### Node Transformation with `apply`
@@ -251,8 +296,8 @@ Use `.from()` with a trailing block to map each collection element:
 ```kotlin
 val result = airport.transform {
     edges("flights").from(edges("aircraft")) {
-        edge("model")    from edge("type")
-        edge("carrier")  from edge("airline")
+        edge("model")      from edge("type")
+        edge("carrier")    from edge("airline")
         edge("statusCode") from edge("status") then {
             when (it) { "boarding" -> "B"; "departed" -> "D"; else -> "?" }
         }
@@ -293,6 +338,28 @@ val result = airport.transform {
     }
 }
 ```
+
+### Multiple Sources — `appendFrom`
+
+`appendFrom` appends elements from a second source to the same target collection. Use it when elements from different source collections have different shapes and must appear in a defined order:
+
+```kotlin
+val result = source.transform {
+    // Required parameters first
+    edges("params").from(edges("required")) {
+        edge("name") from edge("name")
+        edge("kind") from "VAL"
+    }
+    // Optional parameters appended after
+    edges("params").appendFrom(edges("optional")) {
+        edge("name")    from edge("name")
+        edge("kind")    from "VAR"
+        edge("default") from edge("defaultValue")
+    }
+}
+```
+
+Any number of `appendFrom` calls can follow, each adding its elements in order.
 
 ### Combining Multiple Sources with `+`
 
@@ -444,6 +511,54 @@ Rules sharing the same `[*]` collection prefix are automatically grouped into on
 .optional[*].name = .params[?defaultValue].name     # params with a default
 ```
 
+#### Filter — Predicate Functions
+
+For conditions that cannot be expressed with a simple comparison, register a predicate function and call it inside the filter bracket. The function receives a `List<Any?>` and returns `Boolean`.
+
+**No arguments** — the entire current element node is passed:
+
+```
+.heavy[*].weight = .items[?isHeavy()].weight
+```
+
+```kotlin
+registry.registerPredicate("isHeavy") { args ->
+    val node = args[0] as? Node ?: return@registerPredicate false
+    (node.edge("weight").value as? Int ?: 0) > 5000
+}
+```
+
+**Path argument** — resolved against the current element (leaf → scalar, subtree → Node):
+
+```
+.active[*].name = .items[?isActive(.status)].name
+.deep[*].value  = .items[?isTrue(.meta.active)].value   # multi-step path
+```
+
+**Mixed path and scalar arguments**:
+
+```
+.passing[*].score = .items[?isAbove(.score, 60)].score
+.hits[*].score    = .items[?isInRange(.score, 70, 95)].score
+```
+
+```kotlin
+registry.registerPredicate("isAbove") { args ->
+    val actual    = (args[0] as? Number)?.toDouble() ?: return@registerPredicate false
+    val threshold = (args[1] as? Number)?.toDouble() ?: return@registerPredicate false
+    actual > threshold
+}
+```
+
+Predicate filters work in flat assignments and in block heads:
+
+```
+.passing[*] from .items[?isAbove(.score, 60)] {
+    .score = .score
+    .label = .label
+}
+```
+
 #### Nested Collections
 
 ```
@@ -497,10 +612,10 @@ Literals can be assigned at collection level, which is impossible with flat assi
 
 #### Filter in the Block Head
 
-Both the target and source accept filters:
+All three filter forms work in block heads — value comparison, existence, and predicate functions:
 
 ```
-# Source filter — iterate only matching elements
+# Value comparison
 .boarding[*] from .aircraft[?status=="boarding"] {
     .model = .type
     .gate  = .gate
@@ -516,6 +631,12 @@ Both the target and source accept filters:
     .type    = .type.name
     .default = .defaultValue
 }
+
+# Predicate function
+.passing[*] from .items[?isAbove(.score, 60)] {
+    .score = .score
+    .label = .label
+}
 ```
 
 #### Optional Source Paths — Null-Skip
@@ -529,6 +650,34 @@ If a source path does not resolve (edge absent), the assignment is silently skip
     .returnType.nullable = .returnType.nullable      # skipped if .returnType is absent
 }
 ```
+
+#### Join in Block Source
+
+A block source can be a `join` expression. The two collections are merged into one before the block body runs, so both sides' fields are accessible inside the block:
+
+```
+# ByKey — match elements where .code is equal
+.items[*] from .prices[*] join[code] .labels[*] {
+    .code  = .code    # key field — same on both sides
+    .price = .price   # from .prices[*]
+    .label = .label   # from .labels[*]
+}
+
+# ByIndex — pair elements by position
+.entries[*] from .names[*] join[index] .roles[*] {
+    .name = .name
+    .role = .role
+}
+
+# Auto — uses ids if present, otherwise falls back to index
+.merged[*] from .a[*] join .b[*] {
+    .value = .value
+}
+```
+
+The merge strategy keys (`id`, `index`, or a field name) are the same as in flat assignments. Elements without a matching partner on the other side are included as-is.
+
+Combining `+` and join in the same block head is intentionally not supported — use separate blocks for that.
 
 #### Nested Blocks
 
@@ -644,6 +793,7 @@ val result = airport.transformFrom(File("airport-transform.lam"), registry)
 | Node-level transformation               | `apply { node -> ... }`            | —                                        |
 | Filter by value                         | `where { predicate }`              | `[?field==value]`                        |
 | Filter by field existence               | `where { it.hasEdge("f") }`       | `[?field]` / `[?!field]`                |
+| Filter by predicate function            | `where { myFn(it) }`              | `[?fn()]` / `[?fn(.path, scalar)]`      |
 | Null-skip for optional source paths     | —                                  | Yes — missing edge silently skips rule  |
 | Multiple sources → one collection       | Manual in Kotlin                   | Multiple blocks with same target name    |
 | Nested collection scopes                | Nested `edges(...).from(...)` blocks | Nested `[*] from [*] { }` blocks      |

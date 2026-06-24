@@ -21,10 +21,33 @@ internal class AstBuilder {
     }
 
     private fun buildCollBlock(ctx: LamdenParser.CollBlockContext): AstStatement.CollectionBlock {
-        val target = buildBlockHead(ctx.blockHead(0))
-        val source = buildBlockHead(ctx.blockHead(1))
+        val target = buildBlockHead(ctx.blockHead())
+        val source = buildBlockSource(ctx.blockSource())
         val body   = ctx.statement().map { buildStatement(it) }
         return AstStatement.CollectionBlock(target, source, body)
+    }
+
+    private fun buildBlockSource(ctx: LamdenParser.BlockSourceContext): AstExpr = when (ctx) {
+        is LamdenParser.SingleBlockSourceContext ->
+            AstExpr.Path(listOf(buildBlockHead(ctx.blockHead())))
+        is LamdenParser.JoinKeyBlockSourceContext ->
+            AstExpr.Join(
+                AstExpr.Path(listOf(buildBlockHead(ctx.left))),
+                AstExpr.Path(listOf(buildBlockHead(ctx.right))),
+                ctx.key.text
+            )
+        is LamdenParser.JoinBlockSourceContext ->
+            AstExpr.Join(
+                AstExpr.Path(listOf(buildBlockHead(ctx.left))),
+                AstExpr.Path(listOf(buildBlockHead(ctx.right))),
+                null
+            )
+        is LamdenParser.ConcatBlockSourceContext ->
+            AstExpr.Concat(
+                buildBlockSource(ctx.left),
+                AstExpr.Path(listOf(buildBlockHead(ctx.right)))
+            )
+        else -> error("Unbekannter BlockSource-Typ: ${ctx::class.simpleName}")
     }
 
     private fun buildBlockHead(ctx: LamdenParser.BlockHeadContext): AstStep.Collection = when (ctx) {
@@ -47,6 +70,18 @@ internal class AstBuilder {
             AstFilterExpr.Exists(ctx.IDENT().text, negated = false)
         is LamdenParser.NotExistsFilterExprContext ->
             AstFilterExpr.Exists(ctx.IDENT().text, negated = true)
+        is LamdenParser.PredicateFilterExprContext -> {
+            val args = ctx.filterCallArgs()?.filterCallArg()?.map { arg ->
+                when (arg) {
+                    is LamdenParser.PathFilterArgContext   ->
+                        AstFilterArg.Path(arg.IDENT().map { it.text })
+                    is LamdenParser.ScalarFilterArgContext ->
+                        AstFilterArg.Scalar(parseScalar(arg.scalar()))
+                    else -> error("Unbekannter FilterCallArg-Typ: ${arg::class.simpleName}")
+                }
+            } ?: emptyList()
+            AstFilterExpr.Predicate(ctx.IDENT().text, args)
+        }
         else -> error("Unbekannter FilterExpr-Typ: ${ctx::class.simpleName}")
     }
 

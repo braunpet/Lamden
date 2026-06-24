@@ -1,20 +1,43 @@
 package org.blackburn.lamden.dsl
 
 class FunctionRegistry {
-    // Alle Funktionen sind intern mehrstellig gespeichert: (List<Any?>) -> Any?
-    private val fns = mutableMapOf<String, (List<Any?>) -> Any?>()
+    // Alle Wert-Funktionen sind intern mehrstellig gespeichert: (List<Any?>) -> Any?
+    private val fns        = mutableMapOf<String, (List<Any?>) -> Any?>()
+    // Prädikats-Funktionen: (List<Any?>) -> Boolean — separate Map, kein Typ-Mischmasch
+    private val predicates = mutableMapOf<String, (List<Any?>) -> Boolean>()
 
-    /** Registriert eine einstellige Funktion. Bestehende Aufrufe bleiben kompatibel. */
+    /** Registriert eine einstellige Wert-Funktion. */
     fun register(name: String, fn: (Any?) -> Any?) {
         fns[name] = { args -> fn(args.firstOrNull()) }
     }
 
-    /** Registriert eine mehrstellige Funktion — alle Argumente werden als Liste übergeben. */
+    /** Registriert eine mehrstellige Wert-Funktion — alle Argumente werden als Liste übergeben. */
     fun registerMulti(name: String, fn: (List<Any?>) -> Any?) {
         fns[name] = fn
     }
 
-    /** Gibt die Funktion als mehrstellige Variante zurück (für DslCompiler). */
+    /**
+     * Registriert eine Prädikats-Funktion für den Filter-Einsatz in der externen DSL.
+     *
+     * Die Funktion erhält die aufgelösten Argumente als `List<Any?>`:
+     * - `[?fn()]`          → `listOf(node)`
+     * - `[?fn(.field)]`    → `listOf(resolvedValue)`
+     * - `[?fn(.f, 42)]`    → `listOf(resolvedValue, 42)`
+     *
+     * ```kotlin
+     * registry.registerPredicate("isLongHaul") { args ->
+     *     (args[0] as? Node)?.edge("distance")?.value.let { (it as? Int ?: 0) > 5000 }
+     * }
+     * registry.registerPredicate("matches") { args ->
+     *     args[0]?.toString() == args[1]?.toString()
+     * }
+     * ```
+     */
+    fun registerPredicate(name: String, fn: (List<Any?>) -> Boolean) {
+        predicates[name] = fn
+    }
+
+    /** Gibt die Wert-Funktion als mehrstellige Variante zurück (für DslCompiler). */
     fun getMulti(name: String): (List<Any?>) -> Any? =
         fns[name] ?: error("Unbekannte Funktion: '$name'")
 
@@ -23,6 +46,10 @@ class FunctionRegistry {
         val fn = getMulti(name)
         return { arg -> fn(listOf(arg)) }
     }
+
+    /** Gibt die Prädikats-Funktion zurück (für DslCompiler, makeFilter). */
+    fun getPredicate(name: String): (List<Any?>) -> Boolean =
+        predicates[name] ?: error("Unbekanntes Prädikat: '$name'")
 
     companion object {
         fun withBuiltins(): FunctionRegistry = FunctionRegistry().apply {

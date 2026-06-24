@@ -1,6 +1,7 @@
 package org.blackburn.lamden.dsl
 
 import org.blackburn.lamden.dsl.ast.*
+import org.blackburn.lamden.treemodel.AbstractNode
 import org.blackburn.lamden.treemodel.CollectionMergeStrategy
 import org.blackburn.lamden.treemodel.Node
 import org.blackburn.lamden.transform.PathExpr
@@ -35,9 +36,9 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
 
     private fun compileCollectionBlock(block: AstStatement.CollectionBlock): TransformRule {
         val targetStep = PathExpr.CollectionStep(block.target.name, block.target.filter?.let { makeFilter(it) })
-        val sourceStep = PathExpr.CollectionStep(block.source.name, block.source.filter?.let { makeFilter(it) })
+        val sourcePath = compileCollectionSource(block.source)
         val subRules   = compile(block.body).toMutableList()
-        return TransformRule(targetStep, RuleSource.Single(sourceStep), subRules, appendToTarget = true)
+        return TransformRule(targetStep, RuleSource.Single(sourcePath), subRules, appendToTarget = true)
     }
 
     // -------------------------------------------------------------------------
@@ -206,6 +207,23 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
         }
         is AstFilterExpr.Exists -> { node ->
             node.hasEdge(f.field) != f.negated
+        }
+        is AstFilterExpr.Predicate -> { node ->
+            val args = if (f.args.isEmpty()) {
+                listOf(node)
+            } else {
+                f.args.map { arg ->
+                    when (arg) {
+                        is AstFilterArg.Path -> arg.steps
+                            .fold(node as AbstractNode?) { acc, step ->
+                                (acc as? Node)?.findChild(step)
+                            }
+                            ?.let { if (it is Node && it.isLeaf()) it.value else it }
+                        is AstFilterArg.Scalar -> arg.value
+                    }
+                }
+            }
+            registry.getPredicate(f.fnName)(args)
         }
     }
 

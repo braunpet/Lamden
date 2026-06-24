@@ -245,6 +245,55 @@ class TestDsl {
         assertEquals("A1",  items.toList()[0].edge("code").value)
     }
 
+    @Test
+    fun blockSyntaxMitJoinByKey() {
+        val source = Node()
+        source.edges("preise").add().also { it.edge("code").value = "A1"; it.edge("preis").value = 10 }
+        source.edges("preise").add().also { it.edge("code").value = "B2"; it.edge("preis").value = 20 }
+        source.edges("labels").add().also { it.edge("code").value = "B2"; it.edge("label").value = "Beta" }
+        source.edges("labels").add().also { it.edge("code").value = "A1"; it.edge("label").value = "Alpha" }
+
+        val result = source.transformFrom("""
+            .items[*] from .preise[*] join[code] .labels[*] {
+                .code  = .code
+                .preis = .preis
+                .label = .label
+            }
+        """.trimIndent())
+
+        val items = result.findChild("items") as NodeCollection
+        assertEquals(2, items.size())
+        assertEquals("A1",    items.toList()[0].edge("code").value)
+        assertEquals(10,      items.toList()[0].edge("preis").value)
+        assertEquals("Alpha", items.toList()[0].edge("label").value)
+        assertEquals("B2",    items.toList()[1].edge("code").value)
+        assertEquals(20,      items.toList()[1].edge("preis").value)
+        assertEquals("Beta",  items.toList()[1].edge("label").value)
+    }
+
+    @Test
+    fun blockSyntaxMitJoinByIndex() {
+        val source = Node()
+        source.edges("namen").add().also { it.edge("name").value = "Alice" }
+        source.edges("namen").add().also { it.edge("name").value = "Bob" }
+        source.edges("rollen").add().also { it.edge("rolle").value = "Admin" }
+        source.edges("rollen").add().also { it.edge("rolle").value = "User" }
+
+        val result = source.transformFrom("""
+            .personen[*] from .namen[*] join[index] .rollen[*] {
+                .name  = .name
+                .rolle = .rolle
+            }
+        """.trimIndent())
+
+        val personen = result.findChild("personen") as NodeCollection
+        assertEquals(2, personen.size())
+        assertEquals("Alice", personen.toList()[0].edge("name").value)
+        assertEquals("Admin", personen.toList()[0].edge("rolle").value)
+        assertEquals("Bob",   personen.toList()[1].edge("name").value)
+        assertEquals("User",  personen.toList()[1].edge("rolle").value)
+    }
+
     // --- Registrierte Custom-Funktion ---
 
     @Test
@@ -286,6 +335,134 @@ class TestDsl {
         """.trimIndent())
         assertEquals("MUC", result.edge("code").value)
         assertEquals("Flughafen München International", result.edge("name").value)
+    }
+
+    // --- Prädikats-Filter ---
+
+    @Test
+    fun praedikatOhneArgumentUebergibtGanzenKnoten() {
+        val source = Node()
+        source.edges("items").add().also { it.edge("weight").value = 8000 }
+        source.edges("items").add().also { it.edge("weight").value = 3000 }
+        source.edges("items").add().also { it.edge("weight").value = 6000 }
+
+        val registry = FunctionRegistry.withBuiltins().also {
+            it.registerPredicate("isHeavy") { args ->
+                val node = args[0] as? Node ?: return@registerPredicate false
+                (node.edge("weight").value as? Int ?: 0) > 5000
+            }
+        }
+        val result = source.transformFrom("""
+            .heavy[*] from .items[?isHeavy()] {
+                .weight = .weight
+            }
+        """.trimIndent(), registry)
+
+        val heavy = result.findChild("heavy") as NodeCollection
+        assertEquals(2, heavy.size())
+        assertEquals(8000, heavy.toList()[0].edge("weight").value)
+        assertEquals(6000, heavy.toList()[1].edge("weight").value)
+    }
+
+    @Test
+    fun praedikatMitPfadArgumentAufsEigenesKind() {
+        val source = Node()
+        source.edges("items").add().also { it.edge("status").value = "active" }
+        source.edges("items").add().also { it.edge("status").value = "inactive" }
+        source.edges("items").add().also { it.edge("status").value = "active" }
+
+        val registry = FunctionRegistry.withBuiltins().also {
+            it.registerPredicate("isActive") { args ->
+                args[0]?.toString() == "active"
+            }
+        }
+        val result = source.transformFrom("""
+            .active[*] from .items[?isActive(.status)] {
+                .status = .status
+            }
+        """.trimIndent(), registry)
+
+        val active = result.findChild("active") as NodeCollection
+        assertEquals(2, active.size())
+        assertEquals("active", active.toList()[0].edge("status").value)
+        assertEquals("active", active.toList()[1].edge("status").value)
+    }
+
+    @Test
+    fun praedikatMitPfadUndSkalarArgument() {
+        val source = Node()
+        source.edges("items").add().also { it.edge("score").value = 90 }
+        source.edges("items").add().also { it.edge("score").value = 40 }
+        source.edges("items").add().also { it.edge("score").value = 75 }
+
+        val registry = FunctionRegistry.withBuiltins().also {
+            it.registerPredicate("isAbove") { args ->
+                val actual    = (args[0] as? Number)?.toDouble() ?: return@registerPredicate false
+                val threshold = (args[1] as? Number)?.toDouble() ?: return@registerPredicate false
+                actual > threshold
+            }
+        }
+        val result = source.transformFrom("""
+            .passing[*] from .items[?isAbove(.score, 60)] {
+                .score = .score
+            }
+        """.trimIndent(), registry)
+
+        val passing = result.findChild("passing") as NodeCollection
+        assertEquals(2, passing.size())
+        assertEquals(90, passing.toList()[0].edge("score").value)
+        assertEquals(75, passing.toList()[1].edge("score").value)
+    }
+
+    @Test
+    fun praedikatMitMehrerenArgumenten() {
+        val source = Node()
+        source.edges("items").add().also { it.edge("score").value = 90; it.edge("level").value = 2 }
+        source.edges("items").add().also { it.edge("score").value = 80; it.edge("level").value = 1 }
+        source.edges("items").add().also { it.edge("score").value = 40; it.edge("level").value = 3 }
+
+        val registry = FunctionRegistry.withBuiltins().also {
+            it.registerPredicate("isInRange") { args ->
+                val v   = (args[0] as? Number)?.toDouble() ?: return@registerPredicate false
+                val min = (args[1] as? Number)?.toDouble() ?: return@registerPredicate false
+                val max = (args[2] as? Number)?.toDouble() ?: return@registerPredicate false
+                v in min..max
+            }
+        }
+        val result = source.transformFrom("""
+            .hits[*] from .items[?isInRange(.score, 70, 95)] {
+                .score = .score
+            }
+        """.trimIndent(), registry)
+
+        val hits = result.findChild("hits") as NodeCollection
+        assertEquals(2, hits.size())
+        assertEquals(90, hits.toList()[0].edge("score").value)
+        assertEquals(80, hits.toList()[1].edge("score").value)
+    }
+
+    @Test
+    fun praedikatMitTiefemPfad() {
+        val source = Node()
+        source.edges("items").add().also {
+            it.edge("meta").edge("active").value = true
+        }
+        source.edges("items").add().also {
+            it.edge("meta").edge("active").value = false
+        }
+
+        val registry = FunctionRegistry.withBuiltins().also {
+            it.registerPredicate("isTrue") { args -> args[0] == true }
+        }
+        val result = source.transformFrom("""
+            .active[*] from .items[?isTrue(.meta.active)] {
+                .active = .meta.active
+            }
+        """.trimIndent(), registry)
+
+        val active = result.findChild("active") as NodeCollection
+        assertEquals(1, active.size())
+        assertEquals(true, active.toList()[0].edge("active").value)
     }
 
     // --- hasEdge-Filter ---

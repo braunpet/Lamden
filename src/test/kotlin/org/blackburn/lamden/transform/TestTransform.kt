@@ -232,6 +232,117 @@ class TestTransform {
         assertEquals("München", result.edge("städteInfo").edge("ort").value)
     }
 
+    // --- Literale ---
+
+    @Test
+    fun literalStringWirdDirektGeschrieben() {
+        val result = airport.transform {
+            edge("kind") from "ENUM_CLASS"
+        }
+        assertEquals("ENUM_CLASS", result.edge("kind").value)
+    }
+
+    @Test
+    fun literalZahlUndBooleanWerdenGeschrieben() {
+        val result = airport.transform {
+            edge("version") from 2
+            edge("aktiv")   from true
+        }
+        assertEquals(2,    result.edge("version").value)
+        assertEquals(true, result.edge("aktiv").value)
+    }
+
+    @Test
+    fun literalInCollectionBlock() {
+        val result = airport.transform {
+            edges("flüge").from(edges("aircraft")) {
+                edge("modell")  from edge("type")
+                edge("version") from "v2"
+                edge("aktiv")   from true
+            }
+        }
+        val flüge = result.findChild("flüge") as NodeCollection
+        assertEquals("Boeing 737-800", flüge.toList()[0].edge("modell").value)
+        assertEquals("v2",             flüge.toList()[0].edge("version").value)
+        assertEquals(true,             flüge.toList()[0].edge("aktiv").value)
+    }
+
+    // --- Mehrstellige Funktionen ---
+
+    @Test
+    fun multiVerbindetZweiQuellfelderZuEinemWert() {
+        val source = Node().also {
+            it.edge("firstName").value = "Alice"
+            it.edge("lastName").value  = "Müller"
+        }
+        val result = source.transform {
+            edge("fullName") from multi(edge("firstName"), edge("lastName")) { args ->
+                "${args[0]} ${args[1]}"
+            }
+        }
+        assertEquals("Alice Müller", result.edge("fullName").value)
+    }
+
+    @Test
+    fun multiInCollectionBlock() {
+        val result = airport.transform {
+            edges("flüge").from(edges("aircraft")) {
+                edge("info") from multi(edge("airline"), edge("type")) { args ->
+                    "${args[0]}: ${args[1]}"
+                }
+            }
+        }
+        val flüge = result.findChild("flüge") as NodeCollection
+        assertEquals("Lufthansa: Boeing 737-800", flüge.toList()[0].edge("info").value)
+    }
+
+    // --- appendFrom ---
+
+    @Test
+    fun appendFromHaengtAnVorhandeneCollectionAn() {
+        val source = Node().also {
+            it.edges("gruppe1").add().also { n -> n.edge("name").value = "Alice" }
+            it.edges("gruppe2").add().also { n -> n.edge("name").value = "Bob" }
+            it.edges("gruppe2").add().also { n -> n.edge("name").value = "Carol" }
+        }
+        val result = source.transform {
+            edges("alle").from(edges("gruppe1")) {
+                edge("name") from edge("name")
+            }
+            edges("alle").appendFrom(edges("gruppe2")) {
+                edge("name") from edge("name")
+            }
+        }
+        val alle = result.findChild("alle") as NodeCollection
+        assertEquals(3, alle.size())
+        assertEquals("Alice", alle.toList()[0].edge("name").value)
+        assertEquals("Bob",   alle.toList()[1].edge("name").value)
+        assertEquals("Carol", alle.toList()[2].edge("name").value)
+    }
+
+    @Test
+    fun appendFromMitDreiQuellenBehältReihenfolge() {
+        val source = Node().also {
+            it.edges("req").add().also { n -> n.edge("name").value = "a" }
+            it.edges("mid").add().also { n -> n.edge("name").value = "b" }
+            it.edges("opt").add().also { n -> n.edge("name").value = "c" }
+        }
+        val result = source.transform {
+            edges("params").from(edges("req")) { edge("name") from edge("name") }
+            edges("params").appendFrom(edges("mid")) { edge("name") from edge("name") }
+            edges("params").appendFrom(edges("opt")) {
+                edge("name")    from edge("name")
+                edge("version") from "v1"
+            }
+        }
+        val params = result.findChild("params") as NodeCollection
+        assertEquals(3, params.size())
+        assertEquals("a",  params.toList()[0].edge("name").value)
+        assertEquals("b",  params.toList()[1].edge("name").value)
+        assertEquals("c",  params.toList()[2].edge("name").value)
+        assertEquals("v1", params.toList()[2].edge("version").value)
+    }
+
     // --- Quellname nicht vorhanden ---
 
     @Test
