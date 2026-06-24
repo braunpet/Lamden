@@ -4,7 +4,6 @@ import org.blackburn.lamden.treemodel.Node
 import org.blackburn.lamden.treemodel.NodeCollection
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class TestCodeGeneration {
@@ -176,31 +175,33 @@ class TestCodeGeneration {
     // -------------------------------------------------------------------------
 
     @Test
-    fun minConstraintWirdZuInitBlock() {
-        val inits = declaration("IncomingStudent").findChild("initBlocks") as NodeCollection
-        val minBlock = inits.toList().first { it.edge("expression").value.toString().contains(">= 5") }
-        assertNotNull(minBlock)
-        assertTrue(minBlock.edge("expression").value.toString().startsWith("kreditpunktePflicht"))
+    fun minConstraintAmKonstruktorParam() {
+        val params = declaration("IncomingStudent").findChild("constructorParams") as NodeCollection
+        val kreditpunkte = params.toList().first { it.edge("name").value == "kreditpunktePflicht" }
+        val constraints = (kreditpunkte.findChild("constraints") as NodeCollection).toList()
+        assertTrue(constraints.any { it.edge("kind").value == "MIN" && it.edge("value").value == 5 })
     }
 
     @Test
-    fun maxConstraintWirdZuInitBlock() {
-        val inits = declaration("IncomingStudent").findChild("initBlocks") as NodeCollection
-        assertTrue(inits.toList().any { it.edge("expression").value.toString().contains("<= 30") })
+    fun maxConstraintAmKonstruktorParam() {
+        val params = declaration("IncomingStudent").findChild("constructorParams") as NodeCollection
+        val kreditpunkte = params.toList().first { it.edge("name").value == "kreditpunktePflicht" }
+        val constraints = (kreditpunkte.findChild("constraints") as NodeCollection).toList()
+        assertTrue(constraints.any { it.edge("kind").value == "MAX" && it.edge("value").value == 30 })
     }
 
     @Test
     fun patternConstraintWirdNurAlsAnnotationAbgebildet() {
-        // @Pattern erscheint als Annotation am Konstruktor-Parameter — kein redundanter init-Block
+        // @Pattern erscheint als Annotation am Konstruktor-Parameter — kein redundanter Constraint
         val params = declaration("IncomingStudent").findChild("constructorParams") as NodeCollection
         val email = params.toList().first { it.edge("name").value == "email" }
         val anns = email.findChild("annotations") as NodeCollection
         assertEquals(1, anns.size())
         assertEquals("Pattern", anns.toList().first().edge("name").value)
 
-        // init-Block für email darf nicht existieren (Pattern ist bereits als Annotation da)
-        val inits = declaration("IncomingStudent").findChild("initBlocks") as NodeCollection
-        assertTrue(inits.toList().none { it.edge("expression").value.toString().contains("email") })
+        // PATTERN darf nicht als MIN/MAX-Constraint am Param landen
+        val emailConstraints = email.findChild("constraints")
+        assertTrue(emailConstraints == null || (emailConstraints as? NodeCollection)?.toList()?.isEmpty() ?: true)
     }
 
     // -------------------------------------------------------------------------

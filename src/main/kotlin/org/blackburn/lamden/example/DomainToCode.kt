@@ -11,10 +11,11 @@ import org.blackburn.lamden.treemodel.NodeCollection
 object DomainToCode {
 
     // -------------------------------------------------------------------------
-    // Externe DSL-Skripte
+    // Externe DSL
     // -------------------------------------------------------------------------
 
-    private val ENUMS_LAM = """
+    private fun buildLam(packageName: String) = """
+        .packageName     = "$packageName"
         .declarations[*] from .enumerations[*] {
             .name       = .name
             .kind       = "ENUM_CLASS"
@@ -23,9 +24,6 @@ object DomainToCode {
                 .name = .name
             }
         }
-    """.trimIndent()
-
-    private val VALUE_OBJECTS_LAM = """
         .declarations[*] from .valueObjects[*] {
             .name       = .name
             .kind       = "DATA_CLASS"
@@ -35,16 +33,16 @@ object DomainToCode {
                 .mutability    = toMutability(.mutable)
                 .type.name     = .type.typeName
                 .type.nullable = .type.nullable
+                .annotations[*] from .constraints[?kind=="PATTERN"] {
+                    .name      = "Pattern"
+                    .arguments = patternArgs(.value, .message)
+                }
             }
         }
-    """.trimIndent()
-
-    private val BUSINESS_OBJECTS_LAM = """
         .declarations[*] from .businessObjects[*] {
             .name       = .name
             .kind       = "DATA_CLASS"
             .visibility = "PUBLIC"
-
             .constructorParams[*] from .attributes[?!defaultValue] {
                 .name          = .name
                 .mutability    = toMutability(.mutable)
@@ -53,6 +51,16 @@ object DomainToCode {
                 .annotations[*] from .constraints[?kind=="PATTERN"] {
                     .name      = "Pattern"
                     .arguments = patternArgs(.value, .message)
+                }
+                .constraints[*] from .constraints[?kind=="MIN"] {
+                    .kind    = .kind
+                    .value   = .value
+                    .message = .message
+                }
+                .constraints[*] from .constraints[?kind=="MAX"] {
+                    .kind    = .kind
+                    .value   = .value
+                    .message = .message
                 }
             }
             .constructorParams[*] from .relationships[?multiplicity=="MANY_TO_ONE"] {
@@ -71,8 +79,17 @@ object DomainToCode {
                     .name      = "Pattern"
                     .arguments = patternArgs(.value, .message)
                 }
+                .constraints[*] from .constraints[?kind=="MIN"] {
+                    .kind    = .kind
+                    .value   = .value
+                    .message = .message
+                }
+                .constraints[*] from .constraints[?kind=="MAX"] {
+                    .kind    = .kind
+                    .value   = .value
+                    .message = .message
+                }
             }
-
             .properties[*] from .relationships[?multiplicity=="ONE_TO_MANY"] {
                 .name          = .name
                 .mutability    = "VAR"
@@ -81,7 +98,6 @@ object DomainToCode {
                 .type.nullable = false
                 .type.typeArg  = .target
             }
-
             .functions[*] from .operations[*] {
                 .name                = .name
                 .visibility          = "PUBLIC"
@@ -132,57 +148,6 @@ object DomainToCode {
     // Einstiegspunkt
     // -------------------------------------------------------------------------
 
-    fun transform(domain: Node, packageName: String): Node {
-        val reg         = registry()
-        val enumPartial = domain.transformFrom(ENUMS_LAM, reg)
-        val voPartial   = domain.transformFrom(VALUE_OBJECTS_LAM, reg)
-        val boPartial   = domain.transformFrom(BUSINESS_OBJECTS_LAM, reg)
-        enrichBusinessObjects(domain, boPartial)
-        return Node().also { codeModel ->
-            codeModel.edge("packageName").value = packageName
-            combineDeclarations(codeModel, enumPartial, voPartial, boPartial)
-        }
-    }
-
-    private fun combineDeclarations(codeModel: Node, vararg partials: Node) {
-        val target = codeModel.edges("declarations")
-        for (partial in partials) {
-            (partial.findChild("declarations") as? NodeCollection)
-                ?.toList()?.forEach { target.addNode(it.deepCopy()) }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Nachbearbeitung: Init-Blöcke (Ausdrucks-String-Konstruktion, noch kein DSL-Äquivalent)
-    // -------------------------------------------------------------------------
-
-    private fun enrichBusinessObjects(domain: Node, boPartial: Node) {
-        val bos   = (domain.findChild("businessObjects") as? NodeCollection)?.toList() ?: return
-        val decls = (boPartial.findChild("declarations") as? NodeCollection)?.toList() ?: return
-        for ((bo, decl) in bos.zip(decls)) {
-            val attrs = (bo.findChild("attributes") as? NodeCollection)?.toList() ?: emptyList()
-            for (attr in attrs) buildInitBlocks(decl, attr)
-        }
-    }
-
-    private fun buildInitBlocks(decl: Node, attr: Node) {
-        val name       = attr.edge("name").value as String
-        val typeName   = attr.edge("type").edge("typeName").value as String
-        val isNullable = attr.edge("type").edge("nullable").value as? Boolean ?: false
-        if (isNullable) return
-
-        val subject = if (typeName == "String") "$name.length" else name
-        (attr.findChild("constraints") as? NodeCollection)?.toList()?.forEach { c ->
-            when (c.edge("kind").value) {
-                "MIN" -> decl.edges("initBlocks").add().also { ib ->
-                    ib.edge("expression").value = "$subject >= ${c.edge("value").value}"
-                    ib.edge("message").value    = c.edge("message").value ?: ""
-                }
-                "MAX" -> decl.edges("initBlocks").add().also { ib ->
-                    ib.edge("expression").value = "$subject <= ${c.edge("value").value}"
-                    ib.edge("message").value    = c.edge("message").value ?: ""
-                }
-            }
-        }
-    }
+    fun transform(domain: Node, packageName: String): Node =
+        domain.transformFrom(buildLam(packageName), registry())
 }
