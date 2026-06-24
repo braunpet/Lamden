@@ -209,13 +209,13 @@ class TestCodeGeneration {
 
     @Test
     fun generierterCodeEnthaeltPaketname() {
-        val code = KotlinCodeGenerator.generate(codeModel)
+        val code = KotlinTemplateGenerator.generate(codeModel)
         assertTrue(code.startsWith("package org.blackburn.exchange"))
     }
 
     @Test
     fun enumClassWirdKorrektGeneriert() {
-        val code = KotlinCodeGenerator.generate(codeModel)
+        val code = KotlinTemplateGenerator.generate(codeModel)
         assertTrue(code.contains("enum class StudentStatus {"))
         assertTrue(code.contains("    BEWORBEN,"))
         assertTrue(code.contains("    ABGEBROCHEN"))   // letzter Eintrag ohne Komma
@@ -223,7 +223,7 @@ class TestCodeGeneration {
 
     @Test
     fun dataClassMitKonstruktorWirdGeneriert() {
-        val code = KotlinCodeGenerator.generate(codeModel)
+        val code = KotlinTemplateGenerator.generate(codeModel)
         assertTrue(code.contains("data class IncomingStudent("))
         assertTrue(code.contains("val id: UUID"))
         assertTrue(code.contains("var vorname: String"))
@@ -232,26 +232,26 @@ class TestCodeGeneration {
 
     @Test
     fun listPropertyWirdKorrektGeneriert() {
-        val code = KotlinCodeGenerator.generate(codeModel)
+        val code = KotlinTemplateGenerator.generate(codeModel)
         assertTrue(code.contains("var hatKurswahlen: List<Kurswahl> = emptyList()"))
     }
 
     @Test
     fun abstrakteFunktionWirdGeneriert() {
-        val code = KotlinCodeGenerator.generate(codeModel)
+        val code = KotlinTemplateGenerator.generate(codeModel)
         assertTrue(code.contains("abstract fun kursAnmelden(kurs: Kurs): Kurswahl"))
     }
 
     @Test
     fun initBlockWirdGeneriert() {
-        val code = KotlinCodeGenerator.generate(codeModel)
+        val code = KotlinTemplateGenerator.generate(codeModel)
         assertTrue(code.contains("init {"))
         assertTrue(code.contains("require("))
     }
 
     @Test
     fun vollstaendigerGenerierterCodeZurSichtpruefung() {
-        val code = KotlinCodeGenerator.generate(codeModel)
+        val code = KotlinTemplateGenerator.generate(codeModel)
         println("\n===== Generierter Kotlin-Code =====\n")
         println(code)
         println("===================================\n")
