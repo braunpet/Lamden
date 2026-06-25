@@ -4,6 +4,7 @@ import org.blackburn.lamden.dsl.FunctionRegistry
 import org.blackburn.lamden.dsl.transformFrom
 import org.blackburn.lamden.treemodel.Node
 import org.blackburn.lamden.treemodel.NodeCollection
+import org.blackburn.lamden.treemodel.YamlParser
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -12,7 +13,7 @@ import kotlin.test.assertTrue
 /**
  * Selbstständig lauffähiges Beispiel – vollständiger Lamden-Workflow:
  *
- *   Schritt 1 – Quellmodell aufbauen  (buildDomain)
+ *   Schritt 1 – Quellmodell laden  (hochschule.yaml → YamlParser)
  *   Schritt 2 – In CodeModel transformieren  (transform / TRANSFORM_LAM)
  *   Schritt 3 – Kotlin-Code generieren  (KotlinTemplateGenerator)
  *
@@ -44,7 +45,7 @@ import kotlin.test.assertTrue
  */
 class TestHochschulBeispiel {
 
-    private val domain    = buildDomain()
+    private val domain    = loadDomain()
     private val codeModel = transform(domain, "de.hochschule")
 
     // =========================================================================
@@ -173,114 +174,25 @@ class TestHochschulBeispiel {
     }
 
     // =========================================================================
-    // Quellmodell – Aufbau
+    // Quellmodell – aus YAML laden
     // =========================================================================
 
-    private fun buildDomain(): Node {
-        val root = Node()
-
-        // --- Dozent ---
-        root.edges("businessObjects").add().also { bo ->
-            bo.edge("name").value = "Dozent"
-            bo.edges("attributes").add().also { a ->
-                a.edge("name").value = "id"
-                a.edge("mutable").value = false
-                a.edge("type").also { t -> t.edge("typeName").value = "UUID"; t.edge("nullable").value = false }
-            }
-            bo.edges("attributes").add().also { a ->
-                a.edge("name").value = "name"
-                a.edge("mutable").value = true
-                a.edge("type").also { t -> t.edge("typeName").value = "String"; t.edge("nullable").value = false }
-            }
-            bo.edges("attributes").add().also { a ->
-                a.edge("name").value = "email"
-                a.edge("mutable").value = true
-                a.edge("type").also { t -> t.edge("typeName").value = "String"; t.edge("nullable").value = false }
-            }
-            // ONE_TO_MANY → wird zur Body-Property mit emptyList()-Default
-            bo.edges("relationships").add().also { r ->
-                r.edge("name").value = "hatModule"
-                r.edge("target").value = "Modul"
-                r.edge("multiplicity").value = "ONE_TO_MANY"
-            }
-        }
-
-        // --- Modul ---
-        root.edges("businessObjects").add().also { bo ->
-            bo.edge("name").value = "Modul"
-            bo.edges("attributes").add().also { a ->
-                a.edge("name").value = "id"
-                a.edge("mutable").value = false
-                a.edge("type").also { t -> t.edge("typeName").value = "UUID"; t.edge("nullable").value = false }
-            }
-            bo.edges("attributes").add().also { a ->
-                a.edge("name").value = "titel"
-                a.edge("mutable").value = true
-                a.edge("type").also { t -> t.edge("typeName").value = "String"; t.edge("nullable").value = false }
-            }
-            // ects hat einen Default und Constraints → Konstruktorparam mit Default + init-Block
-            bo.edges("attributes").add().also { a ->
-                a.edge("name").value = "ects"
-                a.edge("mutable").value = false
-                a.edge("defaultValue").value = 5
-                a.edge("type").also { t -> t.edge("typeName").value = "Int"; t.edge("nullable").value = false }
-                a.edges("constraints").add().also { c -> c.edge("kind").value = "MIN"; c.edge("value").value = 1 }
-                a.edges("constraints").add().also { c -> c.edge("kind").value = "MAX"; c.edge("value").value = 10 }
-            }
-            // MANY_TO_ONE → wird zum Konstruktorparam ohne Default
-            bo.edges("relationships").add().also { r ->
-                r.edge("name").value = "geleitetVon"
-                r.edge("target").value = "Dozent"
-                r.edge("multiplicity").value = "MANY_TO_ONE"
-            }
-        }
-
-        return root
+    private fun loadDomain(): Node {
+        val yaml = Thread.currentThread().contextClassLoader
+            .getResourceAsStream("hochschule.yaml")!!
+            .bufferedReader().readText()
+        return YamlParser().parseString(yaml)
     }
 
     // =========================================================================
     // Transformation – Quellmodell → CodeModel
     // =========================================================================
 
-    private fun buildLam(packageName: String) = """
-        .packageName     = "$packageName"
-        .declarations[*] from .businessObjects[*] {
-            .name       = .name
-            .kind       = "DATA_CLASS"
-            .visibility = "PUBLIC"
-            .constructorParams[*] from .attributes[?!defaultValue] {
-                .name          = .name
-                .mutability    = toMutability(.mutable)
-                .type.name     = .type.typeName
-                .type.nullable = .type.nullable
-            }
-            .constructorParams[*] from .relationships[?multiplicity=="MANY_TO_ONE"] {
-                .name          = .name
-                .mutability    = "VAL"
-                .type.name     = .target
-                .type.nullable = false
-            }
-            .constructorParams[*] from .attributes[?defaultValue] {
-                .name          = .name
-                .mutability    = toMutability(.mutable)
-                .type.name     = .type.typeName
-                .type.nullable = .type.nullable
-                .defaultValue  = .defaultValue
-                .constraints[*] from .constraints[*] {
-                    .kind  = .kind
-                    .value = .value
-                }
-            }
-            .properties[*] from .relationships[?multiplicity=="ONE_TO_MANY"] {
-                .name          = .name
-                .mutability    = "VAR"
-                .defaultValue  = "emptyList()"
-                .type.name     = "List"
-                .type.nullable = false
-                .type.typeArg  = .target
-            }
-        }
-    """.trimIndent()
+    private fun buildLam(packageName: String): String {
+        val template = Thread.currentThread().contextClassLoader
+            .getResourceAsStream("hochschule.lam")!!.bufferedReader().readText()
+        return template.replace("{{packageName}}", packageName)
+    }
 
     private fun transform(domain: Node, packageName: String): Node {
         val reg = FunctionRegistry.withBuiltins().also { r ->

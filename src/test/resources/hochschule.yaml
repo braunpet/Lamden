@@ -1,0 +1,54 @@
+businessObjects:
+  - name: Dozent
+    attributes:
+      - name: id
+        mutable: false
+        type:
+          typeName: UUID
+          nullable: false
+      - name: firstname
+        mutable: true
+        type:
+          typeName: String
+          nullable: false
+      - name: lastname
+        mutable: true
+        type:
+          typeName: String
+          nullable: false
+      - name: email
+        mutable: true
+        type:
+          typeName: String
+          nullable: false
+    relationships:
+      - name: hatModule
+        target: Modul
+        multiplicity: ONE_TO_MANY
+  - name: Modul
+    attributes:
+      - name: id
+        mutable: false
+        type:
+          typeName: UUID
+          nullable: false
+      - name: titel
+        mutable: true
+        type:
+          typeName: String
+          nullable: false
+      - name: ects
+        mutable: false
+        defaultValue: 5
+        type:
+          typeName: Int
+          nullable: false
+        constraints:
+          - kind: MIN
+            value: 1
+          - kind: MAX
+            value: 10
+    relationships:
+      - name: geleitetVon
+        target: Dozent
+        multiplicity: MANY_TO_ONE
