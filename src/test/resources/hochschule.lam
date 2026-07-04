@@ -1,37 +1,82 @@
-.packageName     = "{{packageName}}"
-.declarations[*] from .businessObjects[*] {
-    .name       = .name
-    .kind       = "DATA_CLASS"
-    .visibility = "PUBLIC"
-    .constructorParams[*] from .attributes[?!defaultValue] {
-        .name          = .name
-        .mutability    = toMutability(.mutable)
-        .type.name     = .type.typeName
-        .type.nullable = .type.nullable
-    }
-    .constructorParams[*] from .relationships[?multiplicity=="MANY_TO_ONE"] {
-        .name          = .name
-        .mutability    = "VAL"
-        .type.name     = .target
-        .type.nullable = false
-    }
-    .constructorParams[*] from .attributes[?defaultValue] {
-        .name          = .name
-        .mutability    = toMutability(.mutable)
-        .type.name     = .type.typeName
-        .type.nullable = .type.nullable
-        .defaultValue  = .defaultValue
-        .constraints[*] from .constraints[*] {
-            .kind  = .kind
-            .value = .value
+.packageName      = required(root().packageName)
+.modelName        = default(root().modelName, "UnnamedModel")
+.generatorVersion = default(root().generatorVersion, 1)
+
+.declarations[*] from .businessObjects[*] as bo {
+    .name        = required(bo.name)
+    .description = optional(bo.description)
+    .kind        = "DATA_CLASS"
+    .visibility  = default(bo.visibility, "PUBLIC")
+    .packageName = required(root().packageName)
+
+    .constructorParams[*] from .attributes[?!defaultValue] as attr {
+        .name          = required(attr.name)
+        .mutability    = default(toMutability(attr.mutable), "VAL")
+        .type.name     = required(attr.type.typeName)
+        .type.nullable = default(attr.type.nullable, false)
+        .owner         = parent().name
+
+        .constraints[*] from .constraints[*] as constraint {
+            .ownerAttribute = parent().name
+            .kind           = required(constraint.kind)
+            .value          = optional(constraint.value)
         }
     }
-    .properties[*] from .relationships[?multiplicity=="ONE_TO_MANY"] {
-        .name          = .name
+
+    .constructorParams[*] from .relationships[?multiplicity=="MANY_TO_ONE"] as rel {
+        .name          = required(rel.name)
+        .mutability    = "VAL"
+        .type.name     = required(rel.target)
+        .type.nullable = false
+        .owner         = parent().name
+    }
+
+    .constructorParams[*] from .attributes[?defaultValue] as attr {
+        .name          = required(attr.name)
+        .mutability    = default(toMutability(attr.mutable), "VAL")
+        .type.name     = required(attr.type.typeName)
+        .type.nullable = default(attr.type.nullable, false)
+        .defaultValue  = required(attr.defaultValue)
+        .owner         = parent().name
+
+        .constraints[*] from .constraints[*] as constraint {
+            .ownerAttribute = parent().name
+            .kind           = required(constraint.kind)
+            .value          = optional(constraint.value)
+        }
+    }
+
+    .properties[*] from .relationships[?multiplicity=="ONE_TO_MANY"] as rel {
+        .name          = required(rel.name)
         .mutability    = "VAR"
         .defaultValue  = "emptyList()"
         .type.name     = "List"
         .type.nullable = false
-        .type.typeArg  = .target
+        .type.typeArg  = required(rel.target)
+        .owner         = parent().name
     }
+}
+
+.attributeIndex[*] from .businessObjects[*] as bo flatMap .attributes[*] as attr {
+    .businessObject = required(bo.name)
+    .attribute      = required(attr.name)
+    .qualifiedName  = concat(bo.name, ".", attr.name)
+    .type           = required(attr.type.typeName)
+    .nullable       = default(attr.type.nullable, false)
+    .mutable        = default(attr.mutable, false)
+    .hasDefault     = default(hasValue(attr.defaultValue), false)
+    .packageName    = required(root().packageName)
+}
+
+.relationshipIndex[*] from .businessObjects[*] as bo flatMap .relationships[*] as rel {
+    .source       = required(bo.name)
+    .name         = required(rel.name)
+    .target       = required(rel.target)
+    .multiplicity = required(rel.multiplicity)
+    .qualifiedName = concat(bo.name, ".", rel.name)
+}
+
+.requiredImports[*] from .businessObjects[*] as bo flatMap .attributes[*] as attr {
+    .owner = required(bo.name)
+    .type  = required(attr.type.typeName)
 }

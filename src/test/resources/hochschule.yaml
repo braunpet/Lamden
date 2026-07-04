@@ -1,30 +1,42 @@
+packageName: de.thws.fiw.lehrverwaltung
+modelName: Lehrverwaltung
+generatorVersion: 2
+
 businessObjects:
   - name: Dozent
+    description: Lehrperson an der Hochschule
     attributes:
       - name: id
         mutable: false
         type:
           typeName: UUID
           nullable: false
+
       - name: firstname
         mutable: true
         type:
           typeName: String
           nullable: false
+
       - name: lastname
         mutable: true
         type:
           typeName: String
           nullable: false
+
       - name: email
         mutable: true
         type:
           typeName: String
           nullable: false
+        constraints:
+          - kind: EMAIL
+
     relationships:
       - name: hatModule
         target: Modul
         multiplicity: ONE_TO_MANY
+
   - name: Modul
     attributes:
       - name: id
@@ -32,11 +44,13 @@ businessObjects:
         type:
           typeName: UUID
           nullable: false
+
       - name: titel
         mutable: true
         type:
           typeName: String
           nullable: false
+
       - name: ects
         mutable: false
         defaultValue: 5
@@ -48,7 +62,85 @@ businessObjects:
             value: 1
           - kind: MAX
             value: 10
+
+      - name: sprache
+        mutable: true
+        defaultValue: de
+        type:
+          typeName: String
+          nullable: false
+
     relationships:
       - name: geleitetVon
         target: Dozent
+        multiplicity: MANY_TO_ONE
+
+      - name: findetStattIn
+        target: Raum
+        multiplicity: MANY_TO_ONE
+
+      - name: hatTermine
+        target: Veranstaltung
+        multiplicity: ONE_TO_MANY
+
+  - name: Raum
+    attributes:
+      - name: id
+        mutable: false
+        type:
+          typeName: UUID
+          nullable: false
+
+      - name: bezeichnung
+        mutable: true
+        type:
+          typeName: String
+          nullable: false
+
+      - name: kapazitaet
+        mutable: true
+        defaultValue: 30
+        type:
+          typeName: Int
+          nullable: false
+        constraints:
+          - kind: MIN
+            value: 1
+
+  - name: Veranstaltung
+    description: Einzelner Termin eines Moduls
+    attributes:
+      - name: id
+        mutable: false
+        type:
+          typeName: UUID
+          nullable: false
+
+      - name: datum
+        mutable: true
+        type:
+          typeName: LocalDate
+          nullable: false
+
+      - name: startzeit
+        mutable: true
+        type:
+          typeName: LocalTime
+          nullable: false
+
+      - name: dauerMinuten
+        mutable: true
+        defaultValue: 90
+        type:
+          typeName: Int
+          nullable: false
+        constraints:
+          - kind: MIN
+            value: 15
+          - kind: MAX
+            value: 240
+
+    relationships:
+      - name: gehoertZu
+        target: Modul
         multiplicity: MANY_TO_ONE
