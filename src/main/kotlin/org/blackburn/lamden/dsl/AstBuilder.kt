@@ -22,9 +22,19 @@ internal class AstBuilder {
 
     private fun buildCollBlock(ctx: LamdenParser.CollBlockContext): AstStatement.CollectionBlock {
         val target = buildBlockHead(ctx.blockHead())
-        val source = buildBlockSource(ctx.blockSource(), ctx.alias?.text)
-        val body   = ctx.statement().map { buildStatement(it) }
-        return AstStatement.CollectionBlock(target, source, body)
+        val base   = buildBlockSource(ctx.blockSource(), ctx.alias?.text)
+        val groupBy = ctx.groupByClause()?.let { gb ->
+            AstGroupBy(buildExpr(gb.keyExpr), gb.groupAlias.text)
+        }
+        val sortBy = ctx.sortByClause()?.sortKey()?.map { sk ->
+            val direction = when (sk.direction?.text) {
+                "desc" -> AstSortDirection.DESC
+                else   -> AstSortDirection.ASC
+            }
+            AstSortKey(buildExpr(sk.expr()), direction)
+        } ?: emptyList()
+        val body = ctx.statement().map { buildStatement(it) }
+        return AstStatement.CollectionBlock(target, AstSourcePipeline(base, groupBy, sortBy), body)
     }
 
     /**

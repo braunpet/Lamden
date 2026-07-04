@@ -79,6 +79,27 @@ sealed class AstBlockSource {
     ) : AstBlockSource()
 }
 
+/** Sortierrichtung eines einzelnen `sortBy`-Schlüssels; Default beim Fehlen ist [ASC]. */
+enum class AstSortDirection { ASC, DESC }
+
+/** Ein einzelner Sortierschlüssel: `<expr> [asc|desc]`. */
+data class AstSortKey(val expr: AstExpr, val direction: AstSortDirection)
+
+/** `groupBy <keyExpr> as <groupAlias>` — der Group-Alias ist in dieser ersten Version verpflichtend. */
+data class AstGroupBy(val keyExpr: AstExpr, val groupAlias: String)
+
+/**
+ * Die vollständige Source-Pipeline eines Collection-Blocks: eine Basis-Source ([base] — einfach,
+ * gejoint/konkateniert, oder `flatMap`), optional gefolgt von `groupBy` und/oder `sortBy`.
+ * Auswertungsreihenfolge (siehe [org.blackburn.lamden.transform.TransformEngine]):
+ * Filter (bereits Teil von [base]) → `groupBy` → `sortBy` → Mapping-Block.
+ */
+data class AstSourcePipeline(
+    val base: AstBlockSource,
+    val groupBy: AstGroupBy? = null,
+    val sortBy: List<AstSortKey> = emptyList()
+)
+
 /** Ein Statement ist entweder eine Flat-Zuweisung oder ein Block mit explizitem Collection-Scope. */
 sealed class AstStatement {
     data class Assignment(
@@ -88,7 +109,7 @@ sealed class AstStatement {
 
     data class CollectionBlock(
         val target: AstStep.Collection,
-        val source: AstBlockSource,
+        val source: AstSourcePipeline,
         val body:   List<AstStatement>
     ) : AstStatement()
 }

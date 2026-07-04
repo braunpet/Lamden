@@ -841,6 +841,110 @@ subject to this null-skip/fail/fallback choice:
 registration under one of these three names is rejected. They also cannot be nested inside one
 another, and only function-call syntax is supported (no `.iata!` or `.x ?: "y"` shorthand).
 
+### Sorting Collections
+
+Use `sortBy` to order source elements before mapping them:
+
+```lam
+.properties[*] from .attributes[*] sortBy .name {
+    .name = .name
+}
+```
+
+Use `asc` or `desc` (default `asc`) and multiple sort keys, applied lexicographically:
+
+```lam
+.constructorParams[*] from .attributes[*] sortBy .required desc, .name asc {
+    .name = .name
+}
+```
+
+`sortBy` works with aliases, `root()`, `parent()`, and `flatMap` exactly like an ordinary
+assignment — the key expression is evaluated in the same scope the mapping block itself would see:
+
+```lam
+.orderLines[*] from .orders[*] as order flatMap .items[*] as item sortBy order.orderNo asc, item.product asc {
+    .orderNo = order.orderNo
+    .product = item.product
+}
+```
+
+A missing sort key sorts its element to the end, regardless of `asc`/`desc` — not an error, and the
+element is still included in the output. Wrap the key to change that:
+
+```lam
+.items[*] from .items[*] sortBy .label { .name = .name }                       # missing .label -> sorts last
+.items[*] from .items[*] sortBy default(.label, "zzz") { .name = .name }       # missing .label -> "zzz"
+.items[*] from .items[*] sortBy required(.label) { .name = .name }             # missing .label -> error
+```
+
+Comparison supports String, Number (compared as `Double`), and Boolean (`false < true`); mixing
+incompatible types in the same key is a clear error. The sort is stable — elements with fully equal
+keys keep their original relative order. Evaluation order is filter → `sortBy` → mapping block (for
+`flatMap`: outer filter → inner filter → flatten → `sortBy` → mapping block).
+
+### Grouping Collections
+
+Use `groupBy <keyExpr> as <groupAlias>` to create one target element per group instead of one per
+source element. The group alias is mandatory and exposes `group.key`, `group.count`, and
+`group.items[*]`:
+
+```lam
+.statusSummary[*] from .aircraft[*] as aircraft groupBy aircraft.status as group {
+    .status = group.key
+    .count  = group.count
+}
+```
+
+Groups appear in first-occurrence order unless combined with `sortBy` (which then sorts the groups
+themselves, evaluated after `groupBy`):
+
+```lam
+.statusSummary[*] from .aircraft[*] as aircraft groupBy aircraft.status as group sortBy group.count desc {
+    .status = group.key
+    .count  = group.count
+}
+```
+
+Inside the group block, the original item alias (`aircraft` above) is no longer defined — the block
+iterates over groups, not individual items. Use `group.items[*]` to reach the grouped originals in a
+nested block (written as `.items[*]`, since block sources are always relative to the current scope —
+see "Optional Source Paths" above for why an alias prefix like `group.items[*]` doesn't parse as a
+block source):
+
+```lam
+.statusSummary[*] from .aircraft[*] as aircraft groupBy aircraft.status as group {
+    .status = group.key
+    .count  = group.count
+
+    .members[*] from .items[*] as member {
+        .type    = member.type
+        .airline = member.airline
+    }
+}
+```
+
+A missing group key skips that element from grouping entirely (no error, no group created just for
+it); wrap the key in `default(...)`/`required(...)` for the same fallback/error behavior as `sortBy`:
+
+```lam
+.summary[*] from .items[*] groupBy default(.category, "unknown") as group { .category = group.key }
+.summary[*] from .items[*] groupBy required(.category) as group { .category = group.key }
+```
+
+`groupBy` also works after `flatMap`:
+
+```lam
+.typeSummary[*] from .businessObjects[*] as bo flatMap .attributes[*] as attr groupBy attr.type.typeName as group sortBy group.key {
+    .type  = group.key
+    .count = group.count
+}
+```
+
+**Limitation:** for `flatMap` sources, `group.items[*]` currently contains the inner elements of the
+flatMap stream (e.g. the attributes) — the outer element's fields (e.g. the owning business
+object's `name`) are not reachable from inside a nested `.items[*]` block.
+
 #### Multiple Blocks — Append to the Same Collection
 
 Several blocks with the same target name append their elements in order. This is how to merge elements from different source collections with different shapes into one target:
@@ -946,6 +1050,8 @@ val result = airport.transformFrom(File("airport-transform.lam"), registry)
 | Access outer scopes                     | Manual in Kotlin (plain closures)  | `root()`, `parent()`, `from ... as alias` |
 | Flatten nested collections               | Manual in Kotlin (nested loops)    | `from .outer[*] as o flatMap .inner[*] as i` |
 | Explicit missing-value handling         | Manual in Kotlin (plain `?:`, etc.)| `required(...)` / `optional(...)` / `default(..., fallback)` |
+| Sort source elements before mapping     | Manual in Kotlin (`sortedWith`)     | `sortBy .field [asc\|desc], ...`         |
+| Group source elements into one-per-group| Manual in Kotlin (`groupBy` + loop) | `groupBy <keyExpr> as group`             |
 | Combine collections                     | `+` / `using`                      | `+` / `join[key]`                        |
 | Stored in version control as text       | No                                 | Yes                                      |
 | Arbitrary Kotlin logic                  | Yes                                | No                                       |

@@ -4,10 +4,13 @@ import org.blackburn.lamden.dsl.ast.*
 import org.blackburn.lamden.treemodel.AbstractNode
 import org.blackburn.lamden.treemodel.CollectionMergeStrategy
 import org.blackburn.lamden.treemodel.Node
+import org.blackburn.lamden.transform.GroupBySpec
 import org.blackburn.lamden.transform.PathExpr
 import org.blackburn.lamden.transform.RuleSource
 import org.blackburn.lamden.transform.Scope
 import org.blackburn.lamden.transform.ScopeRoot
+import org.blackburn.lamden.transform.SortDirection
+import org.blackburn.lamden.transform.SortKeySpec
 import org.blackburn.lamden.transform.TransformRule
 
 internal class DslCompiler(private val registry: FunctionRegistry) {
@@ -45,29 +48,63 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
 
     private fun compileCollectionBlock(block: AstStatement.CollectionBlock): TransformRule {
         val targetStep = PathExpr.CollectionStep(block.target.name, block.target.filter?.let { makeFilter(it) })
-        return when (val src = block.source) {
-            is AstBlockSource.Simple  -> compileSimpleCollectionBlock(targetStep, src, block.body)
-            is AstBlockSource.FlatMap -> compileFlatMapCollectionBlock(targetStep, src, block.body)
+        val pipeline = block.source
+        return when (val src = pipeline.base) {
+            is AstBlockSource.Simple  -> compileSimpleCollectionBlock(targetStep, src, pipeline.groupBy, pipeline.sortBy, block.body)
+            is AstBlockSource.FlatMap -> compileFlatMapCollectionBlock(targetStep, src, pipeline.groupBy, pipeline.sortBy, block.body)
         }
     }
 
     private fun compileSimpleCollectionBlock(
         targetStep: PathExpr.CollectionStep,
         src: AstBlockSource.Simple,
+        groupBy: AstGroupBy?,
+        sortBy: List<AstSortKey>,
         body: List<AstStatement>
     ): TransformRule {
         // Die Source-Collection (inkl. ihres Filters) liegt außerhalb des neuen Alias-Scopes:
         // der Alias bindet erst innerhalb des Blockkörpers, nicht schon in seinem eigenen `from`.
         val sourcePath = compileCollectionSource(src.expr)
 
-        val alias = src.alias
-        if (alias != null) validateAliasDeclaration(alias)
-        if (alias != null) knownAliases += alias
+        val itemAlias = src.alias
+        if (itemAlias != null) validateAliasDeclaration(itemAlias)
+        if (itemAlias != null) knownAliases += itemAlias
+        var itemAliasPopped = false
         try {
-            val subRules = compile(body).toMutableList()
-            return TransformRule(targetStep, RuleSource.Single(sourcePath), subRules, appendToTarget = true, alias = alias)
+            // Der groupBy-Key sieht den item-Alias noch (z.B. `attr.type.typeName`); die
+            // Shadowing-Prüfung des Group-Alias läuft ebenfalls, während der item-Alias noch
+            // sichtbar ist, damit `groupBy .x as <itemAlias>` als Shadowing erkannt wird.
+            val groupBySpec = groupBy?.let { gb ->
+                val keySource = compileLeafSource(gb.keyExpr, "groupBy(${renderExpr(gb.keyExpr)}) as ${gb.groupAlias}")
+                validateAliasDeclaration(gb.groupAlias)
+                GroupBySpec(keySource, gb.groupAlias)
+            }
+
+            if (groupBySpec != null) {
+                // Im Group-Block ist der ursprüngliche item-Alias nicht mehr definiert (der Block
+                // iteriert über Gruppen, nicht über einzelne Items) — nur der Group-Alias bleibt.
+                if (itemAlias != null) { knownAliases.removeAt(knownAliases.lastIndex); itemAliasPopped = true }
+                knownAliases += groupBySpec.groupAlias
+                try {
+                    val sortBySpecs = compileSortKeys(sortBy)
+                    val subRules = compile(body).toMutableList()
+                    return TransformRule(
+                        targetStep, RuleSource.Single(sourcePath), subRules,
+                        appendToTarget = true, alias = itemAlias, groupBy = groupBySpec, sortBy = sortBySpecs
+                    )
+                } finally {
+                    knownAliases.removeAt(knownAliases.lastIndex)
+                }
+            } else {
+                val sortBySpecs = compileSortKeys(sortBy)
+                val subRules = compile(body).toMutableList()
+                return TransformRule(
+                    targetStep, RuleSource.Single(sourcePath), subRules,
+                    appendToTarget = true, alias = itemAlias, sortBy = sortBySpecs
+                )
+            }
         } finally {
-            if (alias != null) knownAliases.removeAt(knownAliases.lastIndex)
+            if (itemAlias != null && !itemAliasPopped) knownAliases.removeAt(knownAliases.lastIndex)
         }
     }
 
@@ -82,10 +119,17 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
      * Both aliases go through [validateAliasDeclaration] in outer-then-inner order, so the
      * generic shadowing check (`alias in knownAliases`) also catches an inner alias that
      * repeats the outer one — no separate special case needed.
+     *
+     * If `groupBy` is present, both outer and inner aliases are popped again before compiling
+     * `sortBy`/the block body — analogous to [compileSimpleCollectionBlock], the group block
+     * iterates over groups, not individual (outer, inner) pairs, so neither the outer nor the
+     * inner alias remains defined there; only the group alias does.
      */
     private fun compileFlatMapCollectionBlock(
         targetStep: PathExpr.CollectionStep,
         src: AstBlockSource.FlatMap,
+        groupBy: AstGroupBy?,
+        sortBy: List<AstSortKey>,
         body: List<AstStatement>
     ): TransformRule {
         val outerStep = PathExpr.CollectionStep(src.outer.name, src.outer.filter?.let { makeFilter(it) })
@@ -93,31 +137,68 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
         val outerAlias = src.outerAlias
         if (outerAlias != null) validateAliasDeclaration(outerAlias)
         if (outerAlias != null) knownAliases += outerAlias
+        var outerAliasPopped = false
         try {
             val innerStep = PathExpr.CollectionStep(src.inner.name, src.inner.filter?.let { makeFilter(it) })
 
             val innerAlias = src.innerAlias
             if (innerAlias != null) validateAliasDeclaration(innerAlias)
             if (innerAlias != null) knownAliases += innerAlias
+            var innerAliasPopped = false
             try {
-                val subRules = compile(body).toMutableList()
+                val groupBySpec = groupBy?.let { gb ->
+                    val keySource = compileLeafSource(gb.keyExpr, "groupBy(${renderExpr(gb.keyExpr)}) as ${gb.groupAlias}")
+                    validateAliasDeclaration(gb.groupAlias)
+                    GroupBySpec(keySource, gb.groupAlias)
+                }
                 val ruleSource = RuleSource.FlatMap(outerStep, outerAlias, innerStep, innerAlias)
-                return TransformRule(targetStep, ruleSource, subRules, appendToTarget = true)
+
+                if (groupBySpec != null) {
+                    if (innerAlias != null) { knownAliases.removeAt(knownAliases.lastIndex); innerAliasPopped = true }
+                    if (outerAlias != null) { knownAliases.removeAt(knownAliases.lastIndex); outerAliasPopped = true }
+                    knownAliases += groupBySpec.groupAlias
+                    try {
+                        val sortBySpecs = compileSortKeys(sortBy)
+                        val subRules = compile(body).toMutableList()
+                        return TransformRule(
+                            targetStep, ruleSource, subRules,
+                            appendToTarget = true, groupBy = groupBySpec, sortBy = sortBySpecs
+                        )
+                    } finally {
+                        knownAliases.removeAt(knownAliases.lastIndex)
+                    }
+                } else {
+                    val sortBySpecs = compileSortKeys(sortBy)
+                    val subRules = compile(body).toMutableList()
+                    return TransformRule(targetStep, ruleSource, subRules, appendToTarget = true, sortBy = sortBySpecs)
+                }
             } finally {
-                if (innerAlias != null) knownAliases.removeAt(knownAliases.lastIndex)
+                if (innerAlias != null && !innerAliasPopped) knownAliases.removeAt(knownAliases.lastIndex)
             }
         } finally {
-            if (outerAlias != null) knownAliases.removeAt(knownAliases.lastIndex)
+            if (outerAlias != null && !outerAliasPopped) knownAliases.removeAt(knownAliases.lastIndex)
         }
     }
 
+    private fun compileSortKeys(sortBy: List<AstSortKey>): List<SortKeySpec> = sortBy.map { sk ->
+        val direction = when (sk.direction) {
+            AstSortDirection.DESC -> SortDirection.DESC
+            AstSortDirection.ASC  -> SortDirection.ASC
+        }
+        val description = "sortBy(${renderExpr(sk.expr)}${if (direction == SortDirection.DESC) " desc" else ""})"
+        SortKeySpec(compileLeafSource(sk.expr, description), direction)
+    }
+
     /**
-     * Reservierte Alias-Namen: `root`/`parent` (Scope-Referenzen), Bool-Literale, und die
-     * eingebauten Missing-Value-Konstrukte `required`/`optional`/`default` (auch wenn sie über
-     * die [FunctionRegistry] nicht registrierbar sind, siehe [FunctionRegistry], soll ein Alias
-     * gleichen Namens erst gar nicht möglich sein).
+     * Reservierte Alias-Namen: `root`/`parent` (Scope-Referenzen), Bool-Literale, die eingebauten
+     * Missing-Value-Konstrukte `required`/`optional`/`default`, sowie die neuen Pipeline-Keywords
+     * `groupBy`/`sortBy`/`asc`/`desc` (auch wenn diese wegen ihrer eigenen Lexer-Token bereits
+     * strukturell nie als Alias auftreten können, defensiv wie die übrigen Keywords hier gelistet).
      */
-    private val reservedAliasNames = setOf("root", "parent", "true", "false", "required", "optional", "default")
+    private val reservedAliasNames = setOf(
+        "root", "parent", "true", "false", "required", "optional", "default",
+        "from", "as", "flatMap", "join", "groupBy", "sortBy", "asc", "desc"
+    )
 
     private fun validateAliasDeclaration(alias: String) {
         if (alias in reservedAliasNames || registry.isRegistered(alias)) {

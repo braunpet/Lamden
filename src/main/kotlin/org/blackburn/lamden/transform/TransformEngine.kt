@@ -136,22 +136,48 @@ internal object TransformEngine {
      *   write), matching the same null-skip default.
      */
     private fun applyGuardedRule(scope: Scope, rule: TransformRule, src: RuleSource.Guarded, steps: List<PathExpr>, target: Node) {
-        val value: Any = when (val result = resolveGuardedSource(scope, src.inner)) {
+        val value = resolveGuardedValue(scope, src) ?: return
+        writeToTarget(scope, value, steps, rule, target)
+    }
+
+    /**
+     * Resolves a top-level [RuleSource.Guarded] to its final value, or `null` if the rule should
+     * be skipped ([RuleSource.Guarded.Mode.OPTIONAL] / [RuleSource.Guarded.Mode.DEFAULT] with an
+     * unresolved fallback). [RuleSource.Guarded.Mode.REQUIRED] throws instead of returning `null`.
+     *
+     * Factored out of [applyGuardedRule] so [resolveKeyValue] (`sortBy`/`groupBy` key expressions)
+     * can reuse the exact same required/optional/default semantics without writing to a target.
+     */
+    private fun resolveGuardedValue(scope: Scope, src: RuleSource.Guarded): Any? =
+        when (val result = resolveGuardedSource(scope, src.inner)) {
             is GuardResult.Value -> result.value
             GuardResult.Missing -> when (src.mode) {
                 RuleSource.Guarded.Mode.REQUIRED ->
                     error("Required source expression ${src.exprDescription} could not be resolved while assigning target ${src.targetDescription}.")
-                RuleSource.Guarded.Mode.OPTIONAL -> return
+                RuleSource.Guarded.Mode.OPTIONAL -> null
                 RuleSource.Guarded.Mode.DEFAULT -> {
                     val fallback = src.fallback ?: error("default(...) benötigt einen Fallback-Ausdruck")
                     when (val fallbackResult = resolveGuardedSource(scope, fallback)) {
                         is GuardResult.Value -> fallbackResult.value
-                        GuardResult.Missing  -> return
+                        GuardResult.Missing  -> null
                     }
                 }
             }
         }
-        writeToTarget(scope, value, steps, rule, target)
+
+    /**
+     * Resolves any compiled `sortBy`/`groupBy` key expression ([SortKeySpec.source] /
+     * [GroupBySpec.keySource] — a [RuleSource.Single], [RuleSource.Multi], or [RuleSource.Guarded])
+     * to a plain value-or-`null`. Missing plain paths/functions become `null` (sorts last /
+     * skips the element from grouping); `required(...)` still throws, `default(...)` still falls
+     * back — the same rules as an ordinary assignment, just without writing anything.
+     */
+    private fun resolveKeyValue(scope: Scope, source: RuleSource): Any? = when (source) {
+        is RuleSource.Guarded -> resolveGuardedValue(scope, source)
+        else -> when (val result = resolveGuardedSource(scope, source)) {
+            is GuardResult.Value -> result.value
+            GuardResult.Missing  -> null
+        }
     }
 
     /**
@@ -216,6 +242,9 @@ internal object TransformEngine {
      * collection is created at all, matching [RuleSource.Single]). A missing inner collection
      * for one particular outer element only skips that element's contribution — the rule as a
      * whole still runs, and other outer elements are unaffected.
+     *
+     * [rule.groupBy]/[rule.sortBy] (if present) run against the flattened `(outer, inner)` stream
+     * exactly as [SourceFrame]s built here — see [applyGroupBy]/[applySortBy].
      */
     private fun applyFlatMapRule(scope: Scope, rule: TransformRule, src: RuleSource.FlatMap, steps: List<PathExpr>, target: Node) {
         val step = steps.first() as? PathExpr.CollectionStep
@@ -223,15 +252,122 @@ internal object TransformEngine {
         val outerCol = resolveCollection(scope, scope.current, src.outer) ?: return
 
         val targetCol = targetCollectionFor(step.name, rule.appendToTarget, target)
+        val frames = mutableListOf<SourceFrame>()
         for (outerElement in outerCol.toList()) {
             val outerScope = scope.child(outerElement, src.outerAlias)
             val innerCol = resolveCollection(outerScope, outerElement, src.inner) ?: continue
             for (innerElement in innerCol.toList()) {
                 val innerScope = outerScope.child(innerElement, src.innerAlias)
-                val mapped = if (rule.subRules.isNotEmpty()) evaluate(innerScope, rule.subRules)
-                             else innerElement.deepCopy()
-                targetCol.addNode(mapped)
+                frames += SourceFrame(innerScope, innerElement)
             }
+        }
+        mapFramesToTargetCollection(applyPipeline(scope, rule, frames), rule, targetCol)
+    }
+
+    /**
+     * One source element ready to be mapped: [scope] is the fully-formed child scope it should be
+     * evaluated in (current/parent/aliases already resolved as they would be for the mapping
+     * block body), and [node] is the element itself — used for the no-sub-rules deep-copy
+     * fallback in [mapFramesToTargetCollection], and as the `.`/current element when a `sortBy`
+     * or `groupBy` key expression is resolved against [scope].
+     */
+    private class SourceFrame(val scope: Scope, val node: Node)
+
+    /**
+     * Applies `groupBy` (if present) and then `sortBy` (if present) to [frames], in that order —
+     * matching the spec: filter (already applied when [frames] was built) → groupBy → sortBy →
+     * mapping block. [ambientScope] is the scope active *before* iterating this collection at
+     * all (i.e. the `scope` parameter of [writeToTarget]/[applyFlatMapRule]) — this is what a
+     * group node's own scope is built from, so `parent()` inside a group block resolves to the
+     * enclosing block's current element, not to any individual (outer) source element the group's
+     * members happened to come from.
+     */
+    private fun applyPipeline(ambientScope: Scope, rule: TransformRule, frames: List<SourceFrame>): List<SourceFrame> {
+        var result = frames
+        rule.groupBy?.let { result = applyGroupBy(ambientScope, it, result) }
+        if (rule.sortBy.isNotEmpty()) result = applySortBy(rule.sortBy, result)
+        return result
+    }
+
+    /**
+     * Groups [frames] by [GroupBySpec.keySource], preserving each group's first-occurrence order.
+     * A frame whose key does not resolve is silently dropped from every group (not an error,
+     * unless the key expression is itself `required(...)`, which throws before it can even reach
+     * here). Each resulting group becomes one new [SourceFrame] whose node is a synthetic node
+     * with `key`, `count`, and `items[*]` children, and whose scope binds [GroupBySpec.groupAlias]
+     * to that synthetic node — built from [ambientScope], not from any member's own scope, so
+     * `parent()` in the group block is the enclosing block's scope, consistent for every group
+     * regardless of which (possibly different, in the `flatMap` case) source elements it contains.
+     */
+    private fun applyGroupBy(ambientScope: Scope, groupBy: GroupBySpec, frames: List<SourceFrame>): List<SourceFrame> {
+        val groups = LinkedHashMap<Any, MutableList<SourceFrame>>()
+        for (frame in frames) {
+            val key = resolveKeyValue(frame.scope, groupBy.keySource) ?: continue
+            groups.getOrPut(key) { mutableListOf() }.add(frame)
+        }
+        return groups.map { (key, members) ->
+            val groupNode = buildGroupNode(key, members)
+            SourceFrame(ambientScope.child(groupNode, groupBy.groupAlias), groupNode)
+        }
+    }
+
+    /** Builds the synthetic `group` node: `key`, `count`, and `items[*]` (deep-copied members). */
+    private fun buildGroupNode(key: Any, members: List<SourceFrame>): Node {
+        val group = Node()
+        group.edge("key").value = key
+        group.edge("count").value = members.size
+        val items = group.edges("items")
+        for (member in members) items.addNode(member.node.deepCopy())
+        return group
+    }
+
+    /**
+     * Sorts [frames] by [SortKeySpec.source] (evaluated per frame's own scope), applying each key
+     * in order until one comparison is non-zero, and stable otherwise (`sortedWith` — [frames] in
+     * their original relative order is preserved for fully-equal keys). Each frame's key values
+     * are resolved once up front, not per comparison, so a `required(...)` key throws exactly once
+     * per missing element rather than repeatedly during the sort.
+     */
+    private fun applySortBy(sortKeys: List<SortKeySpec>, frames: List<SourceFrame>): List<SourceFrame> {
+        val decorated = frames.map { frame -> frame to sortKeys.map { resolveKeyValue(frame.scope, it.source) } }
+        return decorated.sortedWith { (_, a), (_, b) ->
+            for (i in sortKeys.indices) {
+                val cmp = compareForSort(a[i], b[i], sortKeys[i].direction)
+                if (cmp != 0) return@sortedWith cmp
+            }
+            0
+        }.map { it.first }
+    }
+
+    /**
+     * Compares two resolved sort-key values. A missing key (`null`) always sorts after any
+     * present value, regardless of [direction] — "ans Ende sortiert" is unconditional, not
+     * reversed by `desc`. Only when both values are present does [direction] flip the sign.
+     */
+    private fun compareForSort(a: Any?, b: Any?, direction: SortDirection): Int {
+        if (a == null && b == null) return 0
+        if (a == null) return 1
+        if (b == null) return -1
+        val cmp = compareScalars(a, b)
+        return if (direction == SortDirection.DESC) -cmp else cmp
+    }
+
+    /** String, Number (compared as [Double]), and Boolean (`false < true`) — else a clear error. */
+    private fun compareScalars(a: Any, b: Any): Int = when {
+        a is Boolean && b is Boolean -> a.compareTo(b)
+        a is Number && b is Number   -> a.toDouble().compareTo(b.toDouble())
+        a is String && b is String   -> a.compareTo(b)
+        else -> error(
+            "sortBy: inkompatible Typen '$a' (${a::class.simpleName}) und '$b' (${b::class.simpleName}) " +
+                "können nicht verglichen werden"
+        )
+    }
+
+    /** Maps each frame through the rule's sub-rules (or deep-copies its node) and appends it. */
+    private fun mapFramesToTargetCollection(frames: List<SourceFrame>, rule: TransformRule, targetCol: NodeCollection) {
+        for (frame in frames) {
+            val mapped = if (rule.subRules.isNotEmpty()) evaluate(frame.scope, rule.subRules) else frame.node.deepCopy()
+            targetCol.addNode(mapped)
         }
     }
 
@@ -381,12 +517,8 @@ internal object TransformEngine {
             step is PathExpr.CollectionStep -> {
                 val col = value as? NodeCollection ?: return
                 val targetCol = targetCollectionFor(step.name, rule.appendToTarget, current)
-                for (element in col.toList()) {
-                    val childScope = scope.child(element, rule.alias)
-                    val mapped = if (rule.subRules.isNotEmpty()) evaluate(childScope, rule.subRules)
-                                 else element.deepCopy()
-                    targetCol.addNode(mapped)
-                }
+                val frames = col.toList().map { element -> SourceFrame(scope.child(element, rule.alias), element) }
+                mapFramesToTargetCollection(applyPipeline(scope, rule, frames), rule, targetCol)
             }
             step is PathExpr.EdgeStep && remaining.isEmpty() ->
                 placeAtEdge(scope, value, step.name, rule, current)

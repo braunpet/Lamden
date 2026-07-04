@@ -15,13 +15,30 @@ assignment
     : targetPath ASSIGN expr
     ;
 
-// Block-Syntax: .target[*] from <blockSource> [as alias] { ... }
+// Block-Syntax: .target[*] from <blockSource> [as alias] [groupBy ...] [sortBy ...] { ... }
 // Mehrere Blöcke mit gleichem Ziel-Collection-Namen werden angehängt (implizites Concat).
 // Der optionale Alias bindet das aktuelle Source-Element für Blockkörper und verschachtelte Blöcke.
+// groupBy/sortBy wirken auf den bereits aufgelösten (und gefilterten) flachen Elementstrom der
+// blockSource — unabhängig davon, ob diese eine einfache Collection, ein Join/Concat oder ein
+// flatMap ist; siehe TransformEngine für die genaue Auswertungsreihenfolge.
 collBlock
-    : blockHead FROM blockSource (AS alias=IDENT)? NL* LBRACE NL*
+    : blockHead FROM blockSource (AS alias=IDENT)? groupByClause? sortByClause? NL* LBRACE NL*
       (statement (NL+ statement)*)?
       NL* RBRACE
+    ;
+
+// `groupBy <key-expr> as <groupAlias>`: der Group-Alias ist in dieser ersten Version verpflichtend.
+groupByClause
+    : GROUPBY keyExpr=expr AS groupAlias=IDENT
+    ;
+
+// `sortBy <key1> [asc|desc], <key2> [asc|desc], ...`
+sortByClause
+    : SORTBY sortKey (COMMA sortKey)*
+    ;
+
+sortKey
+    : expr direction=(ASC | DESC)?
     ;
 
 // Quelle eines Collection-Blocks: einfach, joined, konkateniert oder verschachtelt (flatMap).
@@ -116,6 +133,10 @@ AS      : 'as' ;
 ROOT    : 'root' ;
 PARENT  : 'parent' ;
 FLATMAP : 'flatMap' ;
+GROUPBY : 'groupBy' ;
+SORTBY  : 'sortBy' ;
+ASC     : 'asc' ;
+DESC    : 'desc' ;
 BOOL   : 'true' | 'false' ;
 LBRACK : '[' ;
 RBRACK : ']' ;
