@@ -5,6 +5,10 @@
 .idea
 *.iml
 .vscode
+*.aux
+*.fls 
+*.fdb_latexmk
+*.synctex.gz
 
 # Log file
 *.log

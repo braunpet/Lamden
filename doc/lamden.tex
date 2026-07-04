@@ -1,0 +1,162 @@
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{geometry}
+
+\geometry{margin=2.5cm}
+
+\usetikzlibrary{arrows.meta, positioning}
+
+% ---------------------------------------------------------------------------
+% Farben und Stile
+% ---------------------------------------------------------------------------
+
+\definecolor{lamdenBlue}{HTML}{1F4E79}
+\definecolor{lamdenGreen}{HTML}{4F7F3F}
+\definecolor{lamdenGray}{HTML}{F4F4F4}
+\definecolor{lamdenRed}{HTML}{9C3B3B}
+
+\tikzset{
+  treeNode/.style={
+    draw,
+    rounded corners,
+    align=center,
+    minimum width=2.5cm,
+    minimum height=7mm,
+    fill=lamdenGray,
+    font=\small
+  },
+  rootNode/.style={
+    treeNode,
+    fill=lamdenBlue!15,
+    draw=lamdenBlue,
+    font=\small\bfseries
+  },
+  leafNode/.style={
+    treeNode,
+    fill=white
+  },
+  droppedNode/.style={
+    treeNode,
+    fill=lamdenRed!10,
+    draw=lamdenRed,
+    dashed
+  },
+  transformationArrow/.style={
+    -{Latex[length=3mm]},
+    thick,
+    draw=lamdenBlue
+  },
+  note/.style={
+    font=\footnotesize,
+    align=center
+  }
+}
+
+\lstdefinelanguage{Lamden}{
+  morekeywords={from,as,flatMap,sortBy,groupBy,required,optional,default,root,parent,true,false},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+
+\lstset{
+  language=Lamden,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{lamdenBlue}\bfseries,
+  stringstyle=\color{lamdenGreen},
+  commentstyle=\color{gray}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{gray!40},
+  backgroundcolor=\color{gray!5}
+}
+
+\title{Lamden Mapping-DSL: Einfaches Transformationsbeispiel}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Beispiel: Umbenennen und Auswählen von Knoten}
+
+Dieses kleine Beispiel zeigt eine einfache Transformation mit Whitelist-Semantik.
+Aus dem Quellbaum werden nur die explizit angegebenen Felder in den Zielbaum übernommen.
+Der Knoten \texttt{iata} wird dabei in \texttt{code} umbenannt.
+Der Knoten \texttt{name} wird unverändert übernommen.
+Der Knoten \texttt{gates} wird nicht angegeben und erscheint deshalb nicht im Zielbaum.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.2cm,
+  sibling distance=3.1cm,
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+% ---------------------------------------------------------------------------
+% Quellbaum
+% ---------------------------------------------------------------------------
+
+\node[rootNode] (sourceRoot) {airport}
+  child { node[leafNode] (sourceName) {\texttt{name}\\Munich International} }
+  child { node[leafNode] (sourceIata) {\texttt{iata}\\MUC} }
+  child { node[droppedNode] (sourceGates) {\texttt{gates}\\208} };
+
+\node[note, above=4mm of sourceRoot] {Quellbaum};
+
+% ---------------------------------------------------------------------------
+% Zielbaum
+% ---------------------------------------------------------------------------
+
+\node[rootNode, right=6.5cm of sourceRoot] (targetRoot) {airport}
+  child { node[leafNode] (targetCode) {\texttt{code}\\MUC} }
+  child { node[leafNode] (targetName) {\texttt{name}\\Munich International} };
+
+\node[note, above=4mm of targetRoot] {Zielbaum};
+
+% ---------------------------------------------------------------------------
+% Pfeil
+% ---------------------------------------------------------------------------
+
+\draw[transformationArrow] ([xshift=1.1cm]sourceRoot.east) -- node[above, note] {Mapping} ([xshift=-1.1cm]targetRoot.west);
+
+% ---------------------------------------------------------------------------
+% Hilfsannotation
+% ---------------------------------------------------------------------------
+
+\node[note, below=1.2cm of sourceGates, text=lamdenRed] {
+  nicht gelistet\\$\Rightarrow$ entfällt
+};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.code = .iata
+.name = .name
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Die Transformationsregel beschreibt nicht eine lokale Änderung am bestehenden Baum,
+sondern die Konstruktion eines neuen Zielbaums:
+
+\[
+\texttt{SourceTree} \longrightarrow \texttt{TargetTree}
+\]
+
+Die Zielstruktur ist explizit. Alles, was nicht durch eine Regel erzeugt wird,
+erscheint nicht im Ergebnis. Genau dadurch unterscheidet sich diese Mapping-DSL
+von einer Rewrite-DSL mit Preserve-by-default-Semantik.
+
+\end{document}
