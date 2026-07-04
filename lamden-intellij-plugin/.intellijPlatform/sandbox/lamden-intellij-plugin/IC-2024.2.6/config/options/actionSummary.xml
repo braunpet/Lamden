@@ -1,0 +1,34 @@
+<application>
+  <component name="ActionsLocalSummary">
+    <e n="CodeCompletion">
+      <i c="3" l="1783178700287" />
+    </e>
+    <e n="EditorBackSpace">
+      <i c="12" l="1783178702280" />
+    </e>
+    <e n="EditorDown">
+      <i c="1" l="1783178690491" />
+    </e>
+    <e n="EditorEscape">
+      <i c="2" l="1783178701572" />
+    </e>
+    <e n="EditorLeft">
+      <i c="1" l="1783178699923" />
+    </e>
+    <e n="EditorRight">
+      <i c="1" l="1783178701880" />
+    </e>
+    <e n="OpenFile">
+      <i c="1" l="1783178658633" />
+    </e>
+    <e n="WelcomeScreen.CreateNewProject">
+      <i c="1" l="1783178573828" />
+    </e>
+    <e n="com.intellij.openapi.wm.impl.SquareAnActionButton">
+      <i c="3" l="1783178642618" />
+    </e>
+    <e n="com.intellij.toolWindow.ShowMoreToolWindowsAction">
+      <i c="1" l="1783178633130" />
+    </e>
+  </component>
+</application>

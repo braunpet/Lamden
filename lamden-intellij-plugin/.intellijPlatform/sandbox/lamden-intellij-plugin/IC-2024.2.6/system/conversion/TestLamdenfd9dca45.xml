@@ -1,0 +1,10 @@
+<conversion>
+  <applied-converters>
+    <converter id="kotlin-non-jvm-source-roots" />
+  </applied-converters>
+  <project-files>
+    <f p="./.idea/misc.xml" t="1783178618" />
+    <f p="./.idea/workspace.xml" t="1783178710" />
+    <f p="./.idea/modules.xml" t="1783178618" />
+  </project-files>
+</conversion>

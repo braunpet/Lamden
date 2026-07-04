@@ -1,0 +1,32 @@
+.packageName      = required(root().packageName)
+.modelName        = default(root().modelName, "UnnamedModel")
+.generatorVersion = default(root().generatorVersion, 1)
+
+.declarations[*] from .businessObjects[*] as bo {
+    .name        = required(bo.name)
+    .description = optional(bo.description)
+    .kind        = "DATA_CLASS"
+    .visibility  = default(bo.visibility, "PUBLIC")
+    .packageName = required(root().packageName)
+
+    .constructorParams[*] from .attributes[?!defaultValue] as attr {
+        .name          = required(attr.name)
+        .mutability    = default(toMutability(attr.mutable), "VAL")
+        .type.name     = required(attr.type.typeName)
+        .type.nullable = default(attr.type.nullable, false)
+        .owner         = parent().name
+
+        .constraints[*] from .constraints[*] as constraint {
+            .ownerAttribute = parent().name
+            .kind           = required(constraint.kind)
+            .value          = optional(constraint.value)
+        }
+    }
+}
+
+.attributeIndex[*] from .businessObjects[*] as bo flatMap .attributes[*] as attr {
+    .businessObject = required(bo.name)
+    .attribute      = required(attr.name)
+    .qualifiedName  = concat(bo.name, ".", attr.name)
+    .type           = required(attr.type.typeName)
+}

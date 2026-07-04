@@ -1,0 +1,27 @@
+<!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
+<idea-plugin>
+    <id>org.blackburn.lamden.intellij</id>
+    <name>Lamden</name>
+    <vendor>Lamden</vendor>
+    <description><![CDATA[
+        <p>Editor support for Lamden <code>.lam</code> transformation scripts: syntax highlighting,
+        ANTLR-based syntax validation, and basic semantic checks for aliases, scopes, and
+        built-in function arity.</p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="Lamden" implementationClass="org.blackburn.lamden.intellij.LamFileType"
+                   fieldName="INSTANCE" language="Lamden" extensions="lam"/>
+
+        <lang.parserDefinition language="Lamden"
+                                implementationClass="org.blackburn.lamden.intellij.LamParserDefinition"/>
+
+        <lang.syntaxHighlighterFactory language="Lamden"
+                                        implementationClass="org.blackburn.lamden.intellij.LamSyntaxHighlighterFactory"/>
+
+        <externalAnnotator language="Lamden" implementationClass="org.blackburn.lamden.intellij.LamAnnotator"/>
+        <externalAnnotator language="Lamden" implementationClass="org.blackburn.lamden.intellij.LamSemanticAnnotator"/>
+    </extensions>
+</idea-plugin>
