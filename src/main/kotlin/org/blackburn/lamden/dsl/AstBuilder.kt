@@ -22,13 +22,30 @@ internal class AstBuilder {
 
     private fun buildCollBlock(ctx: LamdenParser.CollBlockContext): AstStatement.CollectionBlock {
         val target = buildBlockHead(ctx.blockHead())
-        val source = buildBlockSource(ctx.blockSource())
-        val alias  = ctx.alias?.text
+        val source = buildBlockSource(ctx.blockSource(), ctx.alias?.text)
         val body   = ctx.statement().map { buildStatement(it) }
-        return AstStatement.CollectionBlock(target, source, alias, body)
+        return AstStatement.CollectionBlock(target, source, body)
     }
 
-    private fun buildBlockSource(ctx: LamdenParser.BlockSourceContext): AstExpr = when (ctx) {
+    /**
+     * [trailingAlias] ist der optionale `as alias` direkt vor der öffnenden Blockklammer; er
+     * gehört zur einfachen (ggf. konkatenierten/gejointen) Source. Ein `flatMap` bringt seine
+     * beiden Aliase dagegen schon eingebettet mit ([LamdenParser.FlatMapBlockSourceContext]),
+     * [trailingAlias] ist für ihn irrelevant.
+     */
+    private fun buildBlockSource(ctx: LamdenParser.BlockSourceContext, trailingAlias: String?): AstBlockSource =
+        if (ctx is LamdenParser.FlatMapBlockSourceContext) {
+            AstBlockSource.FlatMap(
+                outer      = buildBlockHead(ctx.outer),
+                outerAlias = ctx.outerAlias?.text,
+                inner      = buildBlockHead(ctx.inner),
+                innerAlias = ctx.innerAlias?.text
+            )
+        } else {
+            AstBlockSource.Simple(buildBlockSourceExpr(ctx), trailingAlias)
+        }
+
+    private fun buildBlockSourceExpr(ctx: LamdenParser.BlockSourceContext): AstExpr = when (ctx) {
         is LamdenParser.SingleBlockSourceContext ->
             AstExpr.Path(listOf(buildBlockHead(ctx.blockHead())))
         is LamdenParser.JoinKeyBlockSourceContext ->
@@ -45,7 +62,7 @@ internal class AstBuilder {
             )
         is LamdenParser.ConcatBlockSourceContext ->
             AstExpr.Concat(
-                buildBlockSource(ctx.left),
+                buildBlockSourceExpr(ctx.left),
                 AstExpr.Path(listOf(buildBlockHead(ctx.right)))
             )
         else -> error("Unbekannter BlockSource-Typ: ${ctx::class.simpleName}")

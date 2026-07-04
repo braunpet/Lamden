@@ -700,6 +700,87 @@ rejected), and `root`/`parent` cannot be used as alias names:
 }
 ```
 
+#### `flatMap` — Flatten Nested Collections
+
+`flatMap` iterates an outer source collection, then an inner one relative to each outer element,
+and collects every inner element into a single flat target collection — one target element per
+`(outer, inner)` pair, instead of a collection nested inside a collection:
+
+```
+.TARGET[*] from .OUTER[*] as outer flatMap .INNER[*] as inner {
+    .field1 = outer.someField
+    .field2 = inner.someField
+}
+```
+
+```
+.orderLines[*] from .orders[*] as order flatMap .items[*] as item {
+    .orderNo  = order.orderNo
+    .product  = item.product
+    .quantity = item.quantity
+}
+```
+
+Given three orders where the first two each have two items and the third has none, this produces
+one flat `orderLines[*]` collection with one element per item — not a collection of orders each
+holding their own items.
+
+Inside the block:
+
+| Form           | Refers to                                                                 |
+|----------------|----------------------------------------------------------------------------|
+| `root()`       | The original transformation root, as everywhere else.                     |
+| `parent()`     | The **outer** element (e.g. the order) — not the inner one.               |
+| `.field`       | The **inner** element (e.g. the item) — the current scope, same as any other block. |
+| `outer` (alias)| The outer element, if `as outer` was given.                               |
+| `inner` (alias)| The inner element, if `as inner` was given. Equivalent to `.field` for its own fields. |
+
+Both aliases are optional; without them, the outer element is still reachable via `parent()`:
+
+```
+.orderLines[*] from .orders[*] flatMap .items[*] {
+    .orderNo  = parent().orderNo
+    .product  = .product
+}
+```
+
+Filters work on both sides, evaluated against their own element — the outer filter sees orders,
+the inner filter sees items, and the inner filter can also reach the outer alias (handy for
+predicate functions that need to compare across both):
+
+```
+.orderLines[*] from .orders[?status=="open"] as order flatMap .items[?quantity>0] as item {
+    .orderNo  = order.orderNo
+    .product  = item.product
+    .quantity = item.quantity
+}
+
+.specialItems[*] from .orders[*] as order flatMap .items[?isSpecial(order.customerType, .product)] as item {
+    .customerType = order.customerType
+    .product      = item.product
+}
+```
+
+Everything else that works in an ordinary block body also works here: literals, functions,
+multi-arg functions, and nested blocks (whose own `parent()` is then the inner element):
+
+```
+.lines[*] from .orders[*] as order flatMap .items[*] as item {
+    .label = concat(order.orderNo, "-", item.product)
+
+    .discounts[*] from .discounts[*] as discount {
+        .code    = discount.code
+        .product = item.product     # outer flatMap alias, still visible
+    }
+}
+```
+
+If an order has no `items` collection at all, it simply contributes no lines — the same null-skip
+behaviour as a missing `.field` path, not an error. The usual alias rules apply: `root`/`parent`
+cannot be used as an alias name, and the inner alias may not shadow the outer one or any alias
+from an enclosing block. Chaining more than one `flatMap` in the same block header
+(`.a[*] flatMap .b[*] flatMap .c[*]`) is not supported yet and is rejected as a syntax error.
+
 #### Multiple Blocks — Append to the Same Collection
 
 Several blocks with the same target name append their elements in order. This is how to merge elements from different source collections with different shapes into one target:
@@ -803,6 +884,7 @@ val result = airport.transformFrom(File("airport-transform.lam"), registry)
 | Multiple sources → one collection       | Manual in Kotlin                   | Multiple blocks with same target name    |
 | Nested collection scopes                | Nested `edges(...).from(...)` blocks | Nested `[*] from [*] { }` blocks      |
 | Access outer scopes                     | Manual in Kotlin (plain closures)  | `root()`, `parent()`, `from ... as alias` |
+| Flatten nested collections               | Manual in Kotlin (nested loops)    | `from .outer[*] as o flatMap .inner[*] as i` |
 | Combine collections                     | `+` / `using`                      | `+` / `join[key]`                        |
 | Stored in version control as text       | No                                 | Yes                                      |
 | Arbitrary Kotlin logic                  | Yes                                | No                                       |

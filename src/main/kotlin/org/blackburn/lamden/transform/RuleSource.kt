@@ -18,4 +18,16 @@ sealed class RuleSource {
         val paths: List<PathExpr>,
         val fn: (List<Any?>) -> Any?
     ) : RuleSource()
+
+    /**
+     * Zwei verschachtelte Collections (`outer flatMap inner`), deren Elemente zu einer
+     * einzigen flachen Ziel-Collection werden. [inner] wird für jedes Element von [outer]
+     * neu — relativ zu diesem Element — aufgelöst; siehe [TransformEngine] für die Auswertung.
+     */
+    class FlatMap(
+        val outer: PathExpr.CollectionStep,
+        val outerAlias: String?,
+        val inner: PathExpr.CollectionStep,
+        val innerAlias: String?
+    ) : RuleSource()
 }

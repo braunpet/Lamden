@@ -24,11 +24,15 @@ collBlock
       NL* RBRACE
     ;
 
-// Quelle eines Collection-Blocks: einfach, joined oder konkateniert
+// Quelle eines Collection-Blocks: einfach, joined, konkateniert oder verschachtelt (flatMap).
+// Eine flatMap-Kette (mehr als ein flatMap im selben Block-Header) wird bewusst nicht unterstützt:
+// die Grammatik erlaubt nur genau einen flatMap-Schritt, ein weiteres "flatMap" an dieser Stelle
+// ist ein Syntaxfehler.
 blockSource
     : left=blockSource PLUS right=blockHead                              # ConcatBlockSource
     | left=blockHead JOIN LBRACK key=IDENT RBRACK right=blockHead       # JoinKeyBlockSource
     | left=blockHead JOIN right=blockHead                                # JoinBlockSource
+    | outer=blockHead (AS outerAlias=IDENT)? FLATMAP inner=blockHead (AS innerAlias=IDENT)?  # FlatMapBlockSource
     | blockHead                                                          # SingleBlockSource
     ;
 
@@ -106,11 +110,12 @@ GT     : '>' ;
 PLUS   : '+' ;
 LBRACE : '{' ;
 RBRACE : '}' ;
-JOIN   : 'join' ;
-FROM   : 'from' ;
-AS     : 'as' ;
-ROOT   : 'root' ;
-PARENT : 'parent' ;
+JOIN    : 'join' ;
+FROM    : 'from' ;
+AS      : 'as' ;
+ROOT    : 'root' ;
+PARENT  : 'parent' ;
+FLATMAP : 'flatMap' ;
 BOOL   : 'true' | 'false' ;
 LBRACK : '[' ;
 RBRACK : ']' ;

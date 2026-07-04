@@ -45,18 +45,69 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
 
     private fun compileCollectionBlock(block: AstStatement.CollectionBlock): TransformRule {
         val targetStep = PathExpr.CollectionStep(block.target.name, block.target.filter?.let { makeFilter(it) })
+        return when (val src = block.source) {
+            is AstBlockSource.Simple  -> compileSimpleCollectionBlock(targetStep, src, block.body)
+            is AstBlockSource.FlatMap -> compileFlatMapCollectionBlock(targetStep, src, block.body)
+        }
+    }
+
+    private fun compileSimpleCollectionBlock(
+        targetStep: PathExpr.CollectionStep,
+        src: AstBlockSource.Simple,
+        body: List<AstStatement>
+    ): TransformRule {
         // Die Source-Collection (inkl. ihres Filters) liegt außerhalb des neuen Alias-Scopes:
         // der Alias bindet erst innerhalb des Blockkörpers, nicht schon in seinem eigenen `from`.
-        val sourcePath = compileCollectionSource(block.source)
+        val sourcePath = compileCollectionSource(src.expr)
 
-        val alias = block.alias
+        val alias = src.alias
         if (alias != null) validateAliasDeclaration(alias)
         if (alias != null) knownAliases += alias
         try {
-            val subRules = compile(block.body).toMutableList()
+            val subRules = compile(body).toMutableList()
             return TransformRule(targetStep, RuleSource.Single(sourcePath), subRules, appendToTarget = true, alias = alias)
         } finally {
             if (alias != null) knownAliases.removeAt(knownAliases.lastIndex)
+        }
+    }
+
+    /**
+     * `.outer[*] as outer flatMap .inner[*] as inner { ... }`: the outer alias is pushed before
+     * the inner collection (and its filter) are compiled, since the inner side may already
+     * reference it (e.g. a predicate filter argument like `order.customerType`). The inner
+     * alias is only pushed afterwards, and only for compiling the block body — filtering tests
+     * candidates before they have a scope of their own, so `.field` inside the inner filter
+     * always means "the candidate being tested", never the inner alias.
+     *
+     * Both aliases go through [validateAliasDeclaration] in outer-then-inner order, so the
+     * generic shadowing check (`alias in knownAliases`) also catches an inner alias that
+     * repeats the outer one — no separate special case needed.
+     */
+    private fun compileFlatMapCollectionBlock(
+        targetStep: PathExpr.CollectionStep,
+        src: AstBlockSource.FlatMap,
+        body: List<AstStatement>
+    ): TransformRule {
+        val outerStep = PathExpr.CollectionStep(src.outer.name, src.outer.filter?.let { makeFilter(it) })
+
+        val outerAlias = src.outerAlias
+        if (outerAlias != null) validateAliasDeclaration(outerAlias)
+        if (outerAlias != null) knownAliases += outerAlias
+        try {
+            val innerStep = PathExpr.CollectionStep(src.inner.name, src.inner.filter?.let { makeFilter(it) })
+
+            val innerAlias = src.innerAlias
+            if (innerAlias != null) validateAliasDeclaration(innerAlias)
+            if (innerAlias != null) knownAliases += innerAlias
+            try {
+                val subRules = compile(body).toMutableList()
+                val ruleSource = RuleSource.FlatMap(outerStep, outerAlias, innerStep, innerAlias)
+                return TransformRule(targetStep, ruleSource, subRules, appendToTarget = true)
+            } finally {
+                if (innerAlias != null) knownAliases.removeAt(knownAliases.lastIndex)
+            }
+        } finally {
+            if (outerAlias != null) knownAliases.removeAt(knownAliases.lastIndex)
         }
     }
 

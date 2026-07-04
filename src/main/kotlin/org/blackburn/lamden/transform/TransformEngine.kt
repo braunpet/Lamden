@@ -94,6 +94,8 @@ internal object TransformEngine {
      * - [RuleSource.Single]: resolves one path, then calls [writeToTarget].
      * - [RuleSource.Multi]: resolves each path to its leaf value, calls the combiner function,
      *   then calls [writeToTarget] with the combined result.
+     * - [RuleSource.FlatMap]: delegates entirely to [applyFlatMapRule], which writes its result
+     *   directly rather than going through [writeToTarget] (see there for why).
      *
      * A `null` result from either resolution or the combiner function causes the rule to be
      * skipped silently (null-skip).
@@ -113,8 +115,57 @@ internal object TransformEngine {
                 val value = src.fn(args) ?: return
                 writeToTarget(scope, value, steps, rule, target)
             }
+            is RuleSource.FlatMap -> applyFlatMapRule(scope, rule, src, steps, target)
         }
     }
+
+    /**
+     * Applies a `flatMap` rule: iterates [RuleSource.FlatMap.outer], and for each of its
+     * elements resolves [RuleSource.FlatMap.inner] relative to that element, flattening every
+     * inner element from every outer element into a single target collection.
+     *
+     * Unlike an ordinary [PathExpr.CollectionStep] — where every element shares the same
+     * [Scope.parent] (the enclosing scope's current node) — each flattened element here has a
+     * *different* parent (its own outer element). That is why this cannot reuse
+     * [writeToTarget]'s generic per-element [Scope.child] call, which assumes one shared
+     * ambient scope for every element of the resolved collection.
+     *
+     * Null-skip semantics: a missing/absent outer collection skips the whole rule (no target
+     * collection is created at all, matching [RuleSource.Single]). A missing inner collection
+     * for one particular outer element only skips that element's contribution — the rule as a
+     * whole still runs, and other outer elements are unaffected.
+     */
+    private fun applyFlatMapRule(scope: Scope, rule: TransformRule, src: RuleSource.FlatMap, steps: List<PathExpr>, target: Node) {
+        val step = steps.first() as? PathExpr.CollectionStep
+            ?: error("flatMap-Regeln benötigen eine Collection als Ziel")
+        val outerCol = resolveCollection(scope, scope.current, src.outer) ?: return
+
+        val targetCol = targetCollectionFor(step.name, rule.appendToTarget, target)
+        for (outerElement in outerCol.toList()) {
+            val outerScope = scope.child(outerElement, src.outerAlias)
+            val innerCol = resolveCollection(outerScope, outerElement, src.inner) ?: continue
+            for (innerElement in innerCol.toList()) {
+                val innerScope = outerScope.child(innerElement, src.innerAlias)
+                val mapped = if (rule.subRules.isNotEmpty()) evaluate(innerScope, rule.subRules)
+                             else innerElement.deepCopy()
+                targetCol.addNode(mapped)
+            }
+        }
+    }
+
+    /**
+     * Returns the named target [NodeCollection] under [current], creating it if necessary.
+     *
+     * `appendToTarget = true` (block syntax): reuses an existing collection with this name, so
+     * multiple `from`-blocks (or a `flatMap` block among them) for the same target accumulate
+     * elements in order. `appendToTarget = false` (flat syntax): always creates a fresh one.
+     */
+    private fun targetCollectionFor(name: String, appendToTarget: Boolean, current: Node): NodeCollection =
+        if (appendToTarget) {
+            (current.findChild(name) as? NodeCollection) ?: NodeCollection().also { it.name = name; current.addChild(it) }
+        } else {
+            NodeCollection().also { it.name = name; current.addChild(it) }
+        }
 
     /**
      * Resolves a [PathExpr] against [cursor] and returns the raw result:
@@ -247,14 +298,7 @@ internal object TransformEngine {
         when {
             step is PathExpr.CollectionStep -> {
                 val col = value as? NodeCollection ?: return
-                // appendToTarget=true (block syntax): append to existing collection.
-                // appendToTarget=false (flat syntax): always create a new collection.
-                val targetCol = if (rule.appendToTarget) {
-                    (current.findChild(step.name) as? NodeCollection)
-                        ?: NodeCollection().also { it.name = step.name; current.addChild(it) }
-                } else {
-                    NodeCollection().also { it.name = step.name; current.addChild(it) }
-                }
+                val targetCol = targetCollectionFor(step.name, rule.appendToTarget, current)
                 for (element in col.toList()) {
                     val childScope = scope.child(element, rule.alias)
                     val mapped = if (rule.subRules.isNotEmpty()) evaluate(childScope, rule.subRules)

@@ -44,6 +44,28 @@ sealed class AstExpr {
     data class Join(val left: AstExpr, val right: AstExpr, val key: String?) : AstExpr()
 }
 
+/**
+ * Quelle eines Collection-Blocks: entweder eine einfache (ggf. konkatenierte oder gejointe)
+ * Collection mit höchstens einem Alias, oder ein `flatMap` aus zwei verschachtelten Collections
+ * mit je einem eigenen optionalen Alias.
+ */
+sealed class AstBlockSource {
+    /** `.aircraft[*]`, `.a[*] + .b[*]`, `.a[*] join[key] .b[*]` — optional mit `as alias`. */
+    data class Simple(val expr: AstExpr, val alias: String?) : AstBlockSource()
+
+    /**
+     * `.outer[*] as outer flatMap .inner[*] as inner`: für jedes Element von [outer] wird
+     * [inner] relativ dazu ausgewertet; alle inneren Elemente aller äußeren Elemente bilden
+     * zusammen eine einzige flache Ziel-Collection.
+     */
+    data class FlatMap(
+        val outer: AstStep.Collection,
+        val outerAlias: String?,
+        val inner: AstStep.Collection,
+        val innerAlias: String?
+    ) : AstBlockSource()
+}
+
 /** Ein Statement ist entweder eine Flat-Zuweisung oder ein Block mit explizitem Collection-Scope. */
 sealed class AstStatement {
     data class Assignment(
@@ -53,8 +75,7 @@ sealed class AstStatement {
 
     data class CollectionBlock(
         val target: AstStep.Collection,
-        val source: AstExpr,         // Single path, Join, or Concat
-        val alias:  String?,         // optionaler `as alias`-Name, bindet das aktuelle Source-Element
+        val source: AstBlockSource,
         val body:   List<AstStatement>
     ) : AstStatement()
 }
