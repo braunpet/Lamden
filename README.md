@@ -369,7 +369,7 @@ Each line is one rule: `TARGET = SOURCE`. Statements are separated by newlines; 
 
 #### Value Transformation — Functions
 
-Built-in functions: `uppercase`, `lowercase`, `trim`, `toString`, `toInt`, `toDouble`.
+Built-in functions: `uppercase`, `lowercase`, `trim`, `toString`, `toInt`, `toDouble`, `concat` (multi-arg, joins all arguments as strings).
 
 ```
 .code = lowercase(.iata)          # muc
@@ -628,6 +628,78 @@ Blocks can be nested to arbitrary depth:
 }
 ```
 
+#### Scope Access — `root()`, `parent()`, and `as alias`
+
+Inside a collection block, `.field` is always relative to the current element. Three additional
+forms reach outside that element:
+
+| Form            | Resolves to                                                                    |
+|------------------|--------------------------------------------------------------------------------|
+| `root()`        | The original source node the whole transformation started from — always the same, however deeply blocks are nested. |
+| `parent()`      | The node the *current* collection was selected from. At the top level that is the source root; inside a nested block it is the enclosing element. |
+| `alias` (via `from ... as alias`) | The element bound by an enclosing block's `as alias` clause — visible in that block's body and every block nested inside it. |
+
+All three work anywhere a path can appear: assignments, function arguments, and predicate filter
+arguments. A missing source path under `root()`/`parent()`/an alias null-skips exactly like a
+missing `.field` path; only an *invalid scope* (unknown alias, or `parent()` with no enclosing
+block) is an error.
+
+**`root()`** — reach the transformation root from inside a nested block:
+
+```
+.flights[*] from .aircraft[*] {
+    .model       = .type
+    .airportCode = root().iata
+    .airportName = root().name
+}
+```
+
+**`parent()`** — reach the element the *current* collection was selected from. In a nested block
+this is the enclosing element (not the root):
+
+```
+.flights[*] from .aircraft[*] {
+    .model = .type
+
+    .passengers[*] from .passengers[*] {
+        .name     = .lastName
+        .aircraft = parent().type    # the enclosing aircraft, not the passenger itself
+    }
+}
+```
+
+**`as alias`** — name the current element so deeply nested blocks can reach it directly, instead
+of chaining `parent()` calls. An alias is visible in its own block body and every block nested
+inside it, but an inner block may not reuse an alias already bound by an outer one (shadowing is
+rejected), and `root`/`parent` cannot be used as alias names:
+
+```
+.flights[*] from .aircraft[*] as aircraft {
+    .model   = aircraft.type
+    .carrier = aircraft.airline
+
+    .passengers[*] from .passengers[*] as passenger {
+        .name        = passenger.lastName
+        .seat        = passenger.seat
+        .aircraft    = aircraft.type      # outer alias, still visible here
+        .airportCode = root().iata
+    }
+}
+```
+
+`root()`, `parent()`, and aliases also work as function arguments and inside predicate filters:
+
+```
+.flights[*] from .aircraft[*] as aircraft {
+    .label = concat(root().iata, "-", aircraft.airline, "-", aircraft.type)
+
+    .businessPassengers[*] from .passengers[?sameFlightClass(aircraft.airline, .ticketClass)] as pax {
+        .name = pax.lastName
+        .seat = pax.seat
+    }
+}
+```
+
 #### Multiple Blocks — Append to the Same Collection
 
 Several blocks with the same target name append their elements in order. This is how to merge elements from different source collections with different shapes into one target:
@@ -730,6 +802,7 @@ val result = airport.transformFrom(File("airport-transform.lam"), registry)
 | Null-skip for optional source paths     | —                                  | Yes — missing edge silently skips rule  |
 | Multiple sources → one collection       | Manual in Kotlin                   | Multiple blocks with same target name    |
 | Nested collection scopes                | Nested `edges(...).from(...)` blocks | Nested `[*] from [*] { }` blocks      |
+| Access outer scopes                     | Manual in Kotlin (plain closures)  | `root()`, `parent()`, `from ... as alias` |
 | Combine collections                     | `+` / `using`                      | `+` / `join[key]`                        |
 | Stored in version control as text       | No                                 | Yes                                      |
 | Arbitrary Kotlin logic                  | Yes                                | No                                       |

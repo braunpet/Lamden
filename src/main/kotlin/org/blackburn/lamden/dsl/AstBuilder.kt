@@ -23,8 +23,9 @@ internal class AstBuilder {
     private fun buildCollBlock(ctx: LamdenParser.CollBlockContext): AstStatement.CollectionBlock {
         val target = buildBlockHead(ctx.blockHead())
         val source = buildBlockSource(ctx.blockSource())
+        val alias  = ctx.alias?.text
         val body   = ctx.statement().map { buildStatement(it) }
-        return AstStatement.CollectionBlock(target, source, body)
+        return AstStatement.CollectionBlock(target, source, alias, body)
     }
 
     private fun buildBlockSource(ctx: LamdenParser.BlockSourceContext): AstExpr = when (ctx) {
@@ -75,6 +76,12 @@ internal class AstBuilder {
                 when (arg) {
                     is LamdenParser.PathFilterArgContext   ->
                         AstFilterArg.Path(arg.IDENT().map { it.text })
+                    is LamdenParser.RootFilterArgContext   ->
+                        AstFilterArg.RootPath(arg.IDENT().map { it.text })
+                    is LamdenParser.ParentFilterArgContext ->
+                        AstFilterArg.ParentPath(arg.IDENT().map { it.text })
+                    is LamdenParser.AliasFilterArgContext  ->
+                        AstFilterArg.AliasPath(arg.alias.text, arg.IDENT().drop(1).map { it.text })
                     is LamdenParser.ScalarFilterArgContext ->
                         AstFilterArg.Scalar(parseScalar(arg.scalar()))
                     else -> error("Unbekannter FilterCallArg-Typ: ${arg::class.simpleName}")
@@ -96,6 +103,12 @@ internal class AstBuilder {
             val args = ctx.argList()?.expr()?.map { buildExpr(it) } ?: emptyList()
             AstExpr.FuncCall(ctx.name.text, args)
         }
+        is LamdenParser.RootExprContext    ->
+            AstExpr.Path(ctx.step().map { buildStep(it) }, AstPathRoot.Root)
+        is LamdenParser.ParentExprContext  ->
+            AstExpr.Path(ctx.step().map { buildStep(it) }, AstPathRoot.Parent)
+        is LamdenParser.AliasExprContext   ->
+            AstExpr.Path(ctx.step().map { buildStep(it) }, AstPathRoot.Alias(ctx.alias.text))
         is LamdenParser.PathExprContext    ->
             AstExpr.Path(ctx.step().map { buildStep(it) })
         is LamdenParser.LitExprContext     ->

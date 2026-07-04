@@ -5,9 +5,23 @@ sealed class AstStep {
     data class Collection(val name: String, val filter: AstFilterExpr?) : AstStep()
 }
 
+/** Wurzel eines Pfadausdrucks: aktuelles Element (Default), Transformations-Root, Parent-Scope oder benannter Alias. */
+sealed class AstPathRoot {
+    object Current : AstPathRoot()
+    object Root : AstPathRoot()
+    object Parent : AstPathRoot()
+    data class Alias(val name: String) : AstPathRoot()
+}
+
 sealed class AstFilterArg {
-    /** Pfad gegen das aktuelle Element: `.status`, `.type.name` → Liste der Edge-Namen */
+    /** Pfad gegen das aktuelle (Filter-)Element: `.status`, `.type.name` → Liste der Edge-Namen */
     data class Path(val steps: List<String>) : AstFilterArg()
+    /** Pfad gegen den Transformations-Root: `root().field` */
+    data class RootPath(val steps: List<String>) : AstFilterArg()
+    /** Pfad gegen den Parent-Scope: `parent().field` */
+    data class ParentPath(val steps: List<String>) : AstFilterArg()
+    /** Pfad gegen einen benannten Außenscope: `alias.field` */
+    data class AliasPath(val alias: String, val steps: List<String>) : AstFilterArg()
     /** Konstanter Skalarwert */
     data class Scalar(val value: Any) : AstFilterArg()
 }
@@ -23,7 +37,8 @@ sealed class AstFilterExpr {
 
 sealed class AstExpr {
     data class Literal(val value: Any) : AstExpr()
-    data class Path(val steps: List<AstStep>) : AstExpr()
+    /** Pfad relativ zu [root] (aktuelles Element, Transformations-Root, Parent-Scope oder Alias). */
+    data class Path(val steps: List<AstStep>, val root: AstPathRoot = AstPathRoot.Current) : AstExpr()
     data class FuncCall(val name: String, val args: List<AstExpr>) : AstExpr()
     data class Concat(val left: AstExpr, val right: AstExpr) : AstExpr()
     data class Join(val left: AstExpr, val right: AstExpr, val key: String?) : AstExpr()
@@ -39,6 +54,7 @@ sealed class AstStatement {
     data class CollectionBlock(
         val target: AstStep.Collection,
         val source: AstExpr,         // Single path, Join, or Concat
+        val alias:  String?,         // optionaler `as alias`-Name, bindet das aktuelle Source-Element
         val body:   List<AstStatement>
     ) : AstStatement()
 }

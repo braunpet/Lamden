@@ -73,12 +73,16 @@ sealed class PathExpr {
      * In the external DSL: `.aircraft[*]`, `.aircraft[?status=="boarding"]`,
      * `.params[?!defaultValue]` (existence filter).
      *
-     * [where] returns a new [CollectionStep] with the predicate set.
+     * The filter receives the candidate [Node] plus the [Scope] active at the point the
+     * collection is resolved, so external-DSL predicate filters can reach `root()`, `parent()`,
+     * or an outer `as alias` binding. [where] wraps a plain `(Node) -> Boolean` predicate for
+     * the internal DSL, which has no notion of scope.
+     *
      * [plus] combines two [CollectionStep]s into a [CombinedStep] (Concat by default).
      */
     class CollectionStep(
         val name: String,
-        val filter: ((Node) -> Boolean)? = null
+        val filter: ((Node, Scope) -> Boolean)? = null
     ) : PathExpr() {
         /**
          * Returns a copy of this step with [pred] as the element filter.
@@ -87,7 +91,7 @@ sealed class PathExpr {
          * edges("aircraft") where { it.edge("status").value == "boarding" }
          * ```
          */
-        infix fun where(pred: (Node) -> Boolean): CollectionStep = CollectionStep(name, pred)
+        infix fun where(pred: (Node) -> Boolean): CollectionStep = CollectionStep(name) { node, _ -> pred(node) }
 
         /**
          * Combines this collection with [other] into a [CombinedStep] (Concat strategy).
@@ -165,4 +169,14 @@ sealed class PathExpr {
      * or inside a block body.
      */
     class Literal(val value: Any) : PathExpr()
+
+    /**
+     * References a node from the active [Scope] instead of the current resolution cursor:
+     * the transformation root, the enclosing collection's parent element, or a named
+     * `as alias` binding. Only meaningful as the first step of a [Chain] (or standalone);
+     * further steps in the chain then navigate from that node like any other path.
+     *
+     * In the external DSL: `root()`, `root().iata`, `parent()`, `parent().type`, `alias.field`.
+     */
+    class ScopeRef(val ref: ScopeRoot) : PathExpr()
 }

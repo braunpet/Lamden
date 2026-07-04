@@ -15,10 +15,11 @@ assignment
     : targetPath ASSIGN expr
     ;
 
-// Block-Syntax: .target[*] from <blockSource> { ... }
+// Block-Syntax: .target[*] from <blockSource> [as alias] { ... }
 // Mehrere Blöcke mit gleichem Ziel-Collection-Namen werden angehängt (implizites Concat).
+// Der optionale Alias bindet das aktuelle Source-Element für Blockkörper und verschachtelte Blöcke.
 collBlock
-    : blockHead FROM blockSource NL* LBRACE NL*
+    : blockHead FROM blockSource (AS alias=IDENT)? NL* LBRACE NL*
       (statement (NL+ statement)*)?
       NL* RBRACE
     ;
@@ -52,6 +53,9 @@ expr
     | left=expr JOIN LBRACK key=IDENT RBRACK right=expr    # JoinKeyExpr
     | left=expr JOIN right=expr                             # JoinExpr
     | name=IDENT LPAREN argList? RPAREN                    # FuncExpr
+    | ROOT LPAREN RPAREN step*                              # RootExpr
+    | PARENT LPAREN RPAREN step*                            # ParentExpr
+    | alias=IDENT step+                                     # AliasExpr
     | step+                                                 # PathExpr
     | literal                                               # LitExpr
     ;
@@ -70,8 +74,11 @@ filterExpr
 filterCallArgs : filterCallArg (COMMA filterCallArg)* ;
 
 filterCallArg
-    : DOT IDENT (DOT IDENT)*    # PathFilterArg
-    | scalar                     # ScalarFilterArg
+    : DOT IDENT (DOT IDENT)*            # PathFilterArg
+    | ROOT LPAREN RPAREN (DOT IDENT)*   # RootFilterArg
+    | PARENT LPAREN RPAREN (DOT IDENT)* # ParentFilterArg
+    | alias=IDENT (DOT IDENT)+           # AliasFilterArg
+    | scalar                             # ScalarFilterArg
     ;
 
 compOp
@@ -101,6 +108,9 @@ LBRACE : '{' ;
 RBRACE : '}' ;
 JOIN   : 'join' ;
 FROM   : 'from' ;
+AS     : 'as' ;
+ROOT   : 'root' ;
+PARENT : 'parent' ;
 BOOL   : 'true' | 'false' ;
 LBRACK : '[' ;
 RBRACK : ']' ;

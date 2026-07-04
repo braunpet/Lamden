@@ -14,13 +14,22 @@ import org.blackburn.lamden.treemodel.*
  * ```
  * evaluate(source, rules)
  *   └── for each rule
- *         applyRule(source, rule, target)
+ *         applyRule(scope, rule, target)
  *           ├── resolve source path  →  raw value (Node / NodeCollection / scalar / null)
  *           ├── if null → skip rule silently  (null-skip)
  *           └── writeToTarget(value, targetSteps, rule, target)
  *                 ├── CollectionStep  → iterate elements, apply sub-rules per element
  *                 └── EdgeStep        → placeAtEdge (apply transforms / nodeTransform)
  * ```
+ *
+ * ## Scope
+ *
+ * Every step of the walk carries a [Scope]: the transformation root, the current element, the
+ * node the current collection was selected from (`parent`), and any `as alias` bindings from
+ * enclosing collection blocks. Entering a collection element creates a child [Scope] via
+ * [Scope.child]; this is what makes `root()`, `parent()`, and named aliases resolvable from the
+ * external DSL. Filters on [PathExpr.CollectionStep] receive the *outer* scope (the one active
+ * where the collection is resolved), since the candidate elements have no scope of their own yet.
  *
  * ## Null-skip
  *
@@ -31,6 +40,9 @@ import org.blackburn.lamden.treemodel.*
  * .returnType.name     = .returnType.typeName   // skipped when .returnType is absent
  * .returnType.nullable = .returnType.nullable   // skipped when .returnType is absent
  * ```
+ *
+ * This differs from an invalid *scope* (unknown alias, or `parent()` without a parent scope),
+ * which is a programming error in the script and throws immediately instead of skipping.
  *
  * ## Whitelist semantics
  *
@@ -63,16 +75,20 @@ internal object TransformEngine {
      * Builds and returns a new [Node] by applying [rules] to [source].
      *
      * The result node inherits the name of [source] (set by the [Node.transform] extension).
-     * Sub-rules for collection elements are applied recursively via this same method.
+     * [source] also becomes the [Scope.root] for the whole evaluation — `root()` in the external
+     * DSL always resolves back to this node, regardless of how deeply rules are nested.
      */
-    fun evaluate(source: Node, rules: List<TransformRule>): Node {
+    fun evaluate(source: Node, rules: List<TransformRule>): Node = evaluate(Scope.top(source), rules)
+
+    /** Applies [rules] against [scope], recursing with a child [Scope] for nested collection elements. */
+    private fun evaluate(scope: Scope, rules: List<TransformRule>): Node {
         val result = Node()
-        for (rule in rules) applyRule(source, rule, result)
+        for (rule in rules) applyRule(scope, rule, result)
         return result
     }
 
     /**
-     * Applies a single rule to [source] and writes the result into [target].
+     * Applies a single rule within [scope] and writes the result into [target].
      *
      * Dispatches on [RuleSource]:
      * - [RuleSource.Single]: resolves one path, then calls [writeToTarget].
@@ -82,33 +98,42 @@ internal object TransformEngine {
      * A `null` result from either resolution or the combiner function causes the rule to be
      * skipped silently (null-skip).
      */
-    private fun applyRule(source: Node, rule: TransformRule, target: Node) {
+    private fun applyRule(scope: Scope, rule: TransformRule, target: Node) {
         val steps = when (val t = rule.target) {
             is PathExpr.Chain -> t.steps
             else              -> listOf(t)
         }
         when (val src = rule.source) {
             is RuleSource.Single -> {
-                val value = resolveSource(source, src.path) ?: return
-                writeToTarget(value, steps, rule, target)
+                val value = resolveSource(scope, scope.current, src.path) ?: return
+                writeToTarget(scope, value, steps, rule, target)
             }
             is RuleSource.Multi -> {
-                val args  = src.paths.map { resolveLeafValue(source, it) }
+                val args  = src.paths.map { resolveLeafValue(scope, it) }
                 val value = src.fn(args) ?: return
-                writeToTarget(value, steps, rule, target)
+                writeToTarget(scope, value, steps, rule, target)
             }
         }
     }
 
     /**
-     * Resolves a [PathExpr] against [source] and returns the raw result:
+     * Resolves a [PathExpr] against [cursor] and returns the raw result:
      * a [Node], [NodeCollection], scalar, or `null` (if any step fails to resolve).
      *
+     * [cursor] is the current position in the tree — normally [Scope.current], but a candidate
+     * element while evaluating a collection filter, or an intermediate node while folding a
+     * [PathExpr.Chain]. [scope] never changes during that fold; it is only consulted by
+     * [PathExpr.ScopeRef] steps, which ignore [cursor] and jump to the root, parent, or an
+     * aliased node instead.
+     *
      * - [PathExpr.Literal]: returns the constant value directly.
+     * - [PathExpr.ScopeRef]: resolves against [scope] instead of [cursor] (see [resolveScopeRef]).
      * - [PathExpr.EdgeStep]: looks up the named child via [Node.findChild].
      * - [PathExpr.CollectionStep]: delegates to [resolveCollection]; applies filter if present.
      * - [PathExpr.CombinedStep]: delegates to [resolveCombined] (join / concat).
-     * - [PathExpr.Chain]: folds [resolveSource] over the steps left-to-right; short-circuits on `null`.
+     * - [PathExpr.Chain]: folds [resolveSource] over the steps left-to-right; short-circuits on
+     *   `null`. Only the first step may be a [PathExpr.ScopeRef] — every later step navigates
+     *   from the previous step's result like any ordinary path.
      *
      * **Chains must not mix [PathExpr.CollectionStep] and [PathExpr.EdgeStep].** Each iteration
      * of the fold casts the current result to [Node] (`current as? Node`). A [NodeCollection]
@@ -117,16 +142,17 @@ internal object TransformEngine {
      * collection steps always become their own [TransformRule] with sub-rules, and the edge steps
      * following them run as those sub-rules against individual collection elements.
      */
-    private fun resolveSource(source: AbstractNode, path: PathExpr): Any? {
+    private fun resolveSource(scope: Scope, cursor: AbstractNode, path: PathExpr): Any? {
         return when (path) {
             is PathExpr.Literal        -> path.value
-            is PathExpr.EdgeStep       -> (source as? Node)?.findChild(path.name)
-            is PathExpr.CollectionStep -> resolveCollection(source, path)
-            is PathExpr.CombinedStep   -> resolveCombined(source, path)
+            is PathExpr.ScopeRef       -> resolveScopeRef(scope, path.ref)
+            is PathExpr.EdgeStep       -> (cursor as? Node)?.findChild(path.name)
+            is PathExpr.CollectionStep -> resolveCollection(scope, cursor, path)
+            is PathExpr.CombinedStep   -> resolveCombined(scope, cursor, path)
             is PathExpr.Chain          -> {
-                var current: Any? = source
+                var current: Any? = cursor
                 for (step in path.steps) {
-                    current = (current as? Node)?.let { resolveSource(it, step) }
+                    current = (current as? Node)?.let { resolveSource(scope, it, step) }
                     if (current == null) return null
                 }
                 current
@@ -135,13 +161,29 @@ internal object TransformEngine {
     }
 
     /**
+     * Resolves a [PathExpr.ScopeRef] against [scope].
+     *
+     * `root()` and a bound alias always succeed (a missing alias would already have been
+     * rejected at compile time by `DslCompiler`, but resolving it defensively here still throws
+     * a clear error rather than a confusing `NullPointerException`). `parent()` throws if
+     * [scope] has no enclosing collection — e.g. used at the top level of a script.
+     */
+    private fun resolveScopeRef(scope: Scope, ref: ScopeRoot): Node = when (ref) {
+        is ScopeRoot.Root   -> scope.root
+        is ScopeRoot.Parent -> scope.parent
+            ?: error("parent() ist hier nicht verfügbar: kein umschließender Collection-Scope")
+        is ScopeRoot.Alias  -> scope.aliases[ref.name]
+            ?: error("Unbekannter Alias: '${ref.name}'")
+    }
+
+    /**
      * Resolves a path and extracts its leaf value for use as a [RuleSource.Multi] argument.
      *
      * If the resolved result is a non-leaf [Node], the node itself is returned (the combiner
      * function can then inspect its children). Leaf nodes are unwrapped to their scalar value.
      */
-    private fun resolveLeafValue(source: Node, path: PathExpr): Any? =
-        when (val resolved = resolveSource(source, path)) {
+    private fun resolveLeafValue(scope: Scope, path: PathExpr): Any? =
+        when (val resolved = resolveSource(scope, scope.current, path)) {
             is Node -> if (resolved.isLeaf()) resolved.value else resolved
             else    -> resolved
         }
@@ -152,13 +194,16 @@ internal object TransformEngine {
      *
      * Returns `null` if the named child does not exist or is not a [NodeCollection].
      * A filter creates a shallow copy of the collection containing only matching elements;
-     * the original collection is not modified.
+     * the original collection is not modified. The filter receives [scope] as it was when the
+     * collection itself was resolved — candidate elements are tested before any child scope for
+     * them exists, so `root()`/`parent()`/aliases inside a predicate filter resolve against the
+     * *enclosing* scope, while a plain `.field` argument resolves against the candidate.
      */
-    private fun resolveCollection(source: AbstractNode, step: PathExpr.CollectionStep): NodeCollection? {
-        val col = (source as? Node)?.findChild(step.name) as? NodeCollection ?: return null
+    private fun resolveCollection(scope: Scope, cursor: AbstractNode, step: PathExpr.CollectionStep): NodeCollection? {
+        val col = (cursor as? Node)?.findChild(step.name) as? NodeCollection ?: return null
         if (step.filter == null) return col
         val filtered = NodeCollection().also { it.name = col.name }
-        col.toList().filter { step.filter.invoke(it) }.forEach { filtered.addNode(it.deepCopy()) }
+        col.toList().filter { step.filter.invoke(it, scope) }.forEach { filtered.addNode(it.deepCopy()) }
         return filtered
     }
 
@@ -173,8 +218,8 @@ internal object TransformEngine {
      * special-case code path: the fold handles two-part joins and three-or-more-part concats
      * identically.
      */
-    private fun resolveCombined(source: AbstractNode, path: PathExpr.CombinedStep): NodeCollection {
-        val parts = path.parts.mapNotNull { resolveCollection(source, it) }
+    private fun resolveCombined(scope: Scope, cursor: AbstractNode, path: PathExpr.CombinedStep): NodeCollection {
+        val parts = path.parts.mapNotNull { resolveCollection(scope, cursor, it) }
         if (parts.isEmpty()) return NodeCollection()
         return parts.drop(1).fold(parts[0].deepCopy() as AbstractNode) { acc, next ->
             (acc as NodeCollection).also { it.name = "_" }
@@ -189,13 +234,14 @@ internal object TransformEngine {
      *   - `appendToTarget = false` (default, flat syntax): always creates a new collection.
      *   - `appendToTarget = true` (block syntax): reuses an existing collection with the same
      *     name, or creates one if it does not yet exist.
-     *   Each element is passed through [evaluate] with the rule's sub-rules (if any), or
-     *   deep-copied as-is.
+     *   Each element is passed through [evaluate] with a child [Scope] (see [Scope.child]) and
+     *   the rule's sub-rules (if any), or deep-copied as-is. The child scope is what makes
+     *   `parent()` and `rule.alias` (from `as alias`) resolvable inside the sub-rules.
      * - **[PathExpr.EdgeStep]** (last step): delegates to [placeAtEdge].
      * - **[PathExpr.EdgeStep]** (intermediate): recurses into the named child node, creating
      *   it implicitly via [Node.edge] if it does not exist yet.
      */
-    private fun writeToTarget(value: Any?, steps: List<PathExpr>, rule: TransformRule, current: Node) {
+    private fun writeToTarget(scope: Scope, value: Any?, steps: List<PathExpr>, rule: TransformRule, current: Node) {
         val step      = steps.first()
         val remaining = steps.drop(1)
         when {
@@ -210,15 +256,16 @@ internal object TransformEngine {
                     NodeCollection().also { it.name = step.name; current.addChild(it) }
                 }
                 for (element in col.toList()) {
-                    val mapped = if (rule.subRules.isNotEmpty()) evaluate(element, rule.subRules)
+                    val childScope = scope.child(element, rule.alias)
+                    val mapped = if (rule.subRules.isNotEmpty()) evaluate(childScope, rule.subRules)
                                  else element.deepCopy()
                     targetCol.addNode(mapped)
                 }
             }
             step is PathExpr.EdgeStep && remaining.isEmpty() ->
-                placeAtEdge(value, step.name, rule, current)
+                placeAtEdge(scope, value, step.name, rule, current)
             step is PathExpr.EdgeStep ->
-                writeToTarget(value, remaining, rule, current.edge(step.name))
+                writeToTarget(scope, value, remaining, rule, current.edge(step.name))
         }
     }
 
@@ -237,7 +284,7 @@ internal object TransformEngine {
      * [FunctionRegistry.registerMulti]) are inserted as a child subtree without further
      * transformation.
      */
-    private fun placeAtEdge(value: Any?, targetName: String, rule: TransformRule, target: Node) {
+    private fun placeAtEdge(scope: Scope, value: Any?, targetName: String, rule: TransformRule, target: Node) {
         val single        = rule.source as? RuleSource.Single
         val transforms    = single?.transforms ?: emptyList()
         val nodeTransform = single?.nodeTransform
@@ -250,7 +297,7 @@ internal object TransformEngine {
                     writeResult(result, targetName, rule, target)
                 }
                 rule.subRules.isNotEmpty() ->
-                    target.addChild(evaluate(resolved, rule.subRules).also { it.name = targetName })
+                    target.addChild(evaluate(scope.child(resolved, rule.alias), rule.subRules).also { it.name = targetName })
                 else ->
                     target.addChild(resolved.deepCopy().also { it.name = targetName })
             }

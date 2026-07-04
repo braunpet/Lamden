@@ -6,9 +6,18 @@ import org.blackburn.lamden.treemodel.CollectionMergeStrategy
 import org.blackburn.lamden.treemodel.Node
 import org.blackburn.lamden.transform.PathExpr
 import org.blackburn.lamden.transform.RuleSource
+import org.blackburn.lamden.transform.Scope
+import org.blackburn.lamden.transform.ScopeRoot
 import org.blackburn.lamden.transform.TransformRule
 
 internal class DslCompiler(private val registry: FunctionRegistry) {
+
+    /**
+     * Aliases visible at the current point of compilation, innermost last. Pushed when entering
+     * a `from ... as alias { ... }` block and popped when leaving it again, so nested blocks see
+     * every alias bound by an enclosing block, and siblings never see each other's aliases.
+     */
+    private val knownAliases = mutableListOf<String>()
 
     fun compile(statements: List<AstStatement>): List<TransformRule> {
         val result = mutableListOf<TransformRule>()
@@ -36,9 +45,35 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
 
     private fun compileCollectionBlock(block: AstStatement.CollectionBlock): TransformRule {
         val targetStep = PathExpr.CollectionStep(block.target.name, block.target.filter?.let { makeFilter(it) })
+        // Die Source-Collection (inkl. ihres Filters) liegt außerhalb des neuen Alias-Scopes:
+        // der Alias bindet erst innerhalb des Blockkörpers, nicht schon in seinem eigenen `from`.
         val sourcePath = compileCollectionSource(block.source)
-        val subRules   = compile(block.body).toMutableList()
-        return TransformRule(targetStep, RuleSource.Single(sourcePath), subRules, appendToTarget = true)
+
+        val alias = block.alias
+        if (alias != null) validateAliasDeclaration(alias)
+        if (alias != null) knownAliases += alias
+        try {
+            val subRules = compile(block.body).toMutableList()
+            return TransformRule(targetStep, RuleSource.Single(sourcePath), subRules, appendToTarget = true, alias = alias)
+        } finally {
+            if (alias != null) knownAliases.removeAt(knownAliases.lastIndex)
+        }
+    }
+
+    /** Reservierte Alias-Namen: `root`/`parent` (Scope-Referenzen) und Bool-Literale. */
+    private val reservedAliasNames = setOf("root", "parent", "true", "false")
+
+    private fun validateAliasDeclaration(alias: String) {
+        if (alias in reservedAliasNames || registry.isRegistered(alias)) {
+            error("Alias '$alias' ist reserviert und darf nicht als Alias verwendet werden")
+        }
+        if (alias in knownAliases) {
+            error("Alias '$alias' verdeckt einen bereits gebundenen Alias aus einem äußeren Block (Shadowing ist nicht erlaubt)")
+        }
+    }
+
+    private fun requireKnownAlias(name: String) {
+        if (name !in knownAliases) error("Unbekannter Alias: '$name'")
     }
 
     // -------------------------------------------------------------------------
@@ -94,7 +129,7 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
 
     private fun compileSource(expr: AstExpr): RuleSource = when (expr) {
         is AstExpr.Literal  -> RuleSource.Single(PathExpr.Literal(expr.value))
-        is AstExpr.Path     -> RuleSource.Single(compilePath(expr.steps))
+        is AstExpr.Path     -> RuleSource.Single(compilePath(expr))
         is AstExpr.FuncCall -> compileFuncCall(expr)
         else                -> error("Ungültiger Leaf-Source: $expr")
     }
@@ -126,7 +161,7 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
 
     private fun compileSinglePathExpr(expr: AstExpr): PathExpr = when (expr) {
         is AstExpr.Literal  -> PathExpr.Literal(expr.value)
-        is AstExpr.Path     -> compilePath(expr.steps)
+        is AstExpr.Path     -> compilePath(expr)
         else -> error("Nur Pfade und Literale als Funktionsargumente zulässig: $expr")
     }
 
@@ -169,7 +204,7 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
             val idx = source.steps.indexOfFirst { it is AstStep.Collection }
             if (idx < 0) null else {
                 val remaining = source.steps.drop(idx + 1)
-                if (remaining.isEmpty()) null else AstExpr.Path(remaining)
+                if (remaining.isEmpty()) null else AstExpr.Path(remaining, source.root)
             }
         }
         is AstExpr.FuncCall -> {
@@ -184,48 +219,77 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
     private fun sourceCollKey(source: AstExpr): Any = when (source) {
         is AstExpr.Path -> {
             val idx = source.steps.indexOfFirst { it is AstStep.Collection }
-            if (idx < 0) source else AstExpr.Path(source.steps.take(idx + 1))
+            if (idx < 0) source else AstExpr.Path(source.steps.take(idx + 1), source.root)
         }
         is AstExpr.FuncCall -> if (source.args.size == 1) sourceCollKey(source.args.single()) else source
         else -> source
     }
 
-    private fun compilePath(steps: List<AstStep>): PathExpr {
-        val exprs = steps.map { s ->
+    /**
+     * Kompiliert einen Pfadausdruck inklusive seiner Wurzel: das aktuelle Element (Default),
+     * der Transformations-Root (`root()`), der Parent-Scope (`parent()`) oder ein benannter
+     * Außenscope (`alias`). Ein nicht-aktueller Root wird zu einem [PathExpr.ScopeRef] als
+     * erstem Schritt einer [PathExpr.Chain]; unbekannte Aliase werden hier sofort — also zur
+     * Kompilierzeit, mit dem zu diesem Zeitpunkt gültigen [knownAliases]-Stand — abgelehnt.
+     */
+    private fun compilePath(path: AstExpr.Path): PathExpr {
+        val rootExpr: PathExpr? = when (val root = path.root) {
+            AstPathRoot.Current -> null
+            AstPathRoot.Root    -> PathExpr.ScopeRef(ScopeRoot.Root)
+            AstPathRoot.Parent  -> PathExpr.ScopeRef(ScopeRoot.Parent)
+            is AstPathRoot.Alias -> {
+                requireKnownAlias(root.name)
+                PathExpr.ScopeRef(ScopeRoot.Alias(root.name))
+            }
+        }
+        val stepExprs = path.steps.map { s ->
             when (s) {
                 is AstStep.Edge       -> PathExpr.EdgeStep(s.name)
                 is AstStep.Collection -> PathExpr.CollectionStep(s.name, s.filter?.let { makeFilter(it) })
             }
         }
-        return if (exprs.size == 1) exprs.single() else PathExpr.Chain(exprs)
+        val all = listOfNotNull(rootExpr) + stepExprs
+        return if (all.size == 1) all.single() else PathExpr.Chain(all)
     }
 
-    private fun makeFilter(f: AstFilterExpr): (Node) -> Boolean = when (f) {
-        is AstFilterExpr.Compare -> { node ->
+    private fun makeFilter(f: AstFilterExpr): (Node, Scope) -> Boolean = when (f) {
+        is AstFilterExpr.Compare -> { node, _ ->
             val actual = node.edge(f.field).value
             compareValues(actual, f.op, f.value)
         }
-        is AstFilterExpr.Exists -> { node ->
+        is AstFilterExpr.Exists -> { node, _ ->
             node.hasEdge(f.field) != f.negated
         }
-        is AstFilterExpr.Predicate -> { node ->
-            val args = if (f.args.isEmpty()) {
-                listOf(node)
-            } else {
-                f.args.map { arg ->
-                    when (arg) {
-                        is AstFilterArg.Path -> arg.steps
-                            .fold(node as AbstractNode?) { acc, step ->
-                                (acc as? Node)?.findChild(step)
-                            }
-                            ?.let { if (it is Node && it.isLeaf()) it.value else it }
-                        is AstFilterArg.Scalar -> arg.value
-                    }
-                }
+        is AstFilterExpr.Predicate -> {
+            // Alias-Referenzen in den Argumenten sofort validieren (Kompilierzeit), damit ein
+            // unbekannter Alias nicht erst tief in der Auswertung als unklarer Fehler auftaucht.
+            f.args.forEach { arg -> if (arg is AstFilterArg.AliasPath) requireKnownAlias(arg.alias) }
+            val args = f.args
+            { node, scope ->
+                val resolved = if (args.isEmpty()) listOf(node) else args.map { resolveFilterArg(it, node, scope) }
+                registry.getPredicate(f.fnName)(resolved)
             }
-            registry.getPredicate(f.fnName)(args)
         }
     }
+
+    /** Löst ein Prädikats-Argument gegen [candidate] (aktuelles Filter-Element) und [scope] auf. */
+    private fun resolveFilterArg(arg: AstFilterArg, candidate: Node, scope: Scope): Any? = when (arg) {
+        is AstFilterArg.Path       -> walkFilterPath(candidate, arg.steps)
+        is AstFilterArg.RootPath   -> walkFilterPath(scope.root, arg.steps)
+        is AstFilterArg.ParentPath -> walkFilterPath(
+            scope.parent ?: error("parent() ist hier nicht verfügbar: kein umschließender Collection-Scope"),
+            arg.steps
+        )
+        is AstFilterArg.AliasPath  -> walkFilterPath(
+            scope.aliases[arg.alias] ?: error("Unbekannter Alias: '${arg.alias}'"),
+            arg.steps
+        )
+        is AstFilterArg.Scalar     -> arg.value
+    }
+
+    private fun walkFilterPath(start: Node, steps: List<String>): Any? =
+        steps.fold(start as AbstractNode?) { acc, step -> (acc as? Node)?.findChild(step) }
+            ?.let { if (it is Node && it.isLeaf()) it.value else it }
 
     private fun compareValues(a: Any?, op: String, b: Any): Boolean = when (op) {
         "==" -> a == b

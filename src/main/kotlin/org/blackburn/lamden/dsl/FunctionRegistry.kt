@@ -51,6 +51,9 @@ class FunctionRegistry {
     fun getPredicate(name: String): (List<Any?>) -> Boolean =
         predicates[name] ?: error("Unbekanntes Prädikat: '$name'")
 
+    /** True, wenn [name] als Wert- oder Prädikats-Funktion registriert ist (für Alias-Reservierung). */
+    fun isRegistered(name: String): Boolean = name in fns || name in predicates
+
     companion object {
         fun withBuiltins(): FunctionRegistry = FunctionRegistry().apply {
             register("uppercase") { (it as? String)?.uppercase() ?: it }
@@ -59,6 +62,7 @@ class FunctionRegistry {
             register("toString")  { it?.toString() }
             register("toInt")     { it?.toString()?.toIntOrNull() ?: it }
             register("toDouble")  { it?.toString()?.toDoubleOrNull() ?: it }
+            registerMulti("concat") { args -> args.joinToString("") { it?.toString() ?: "" } }
         }
     }
 }

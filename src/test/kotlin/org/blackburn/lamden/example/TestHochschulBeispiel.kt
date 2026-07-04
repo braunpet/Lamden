@@ -65,7 +65,7 @@ class TestHochschulBeispiel {
         val dozent  = (domain.findChild("businessObjects") as NodeCollection).toList()[0]
         val attrNames = (dozent.findChild("attributes") as NodeCollection).toList()
             .map { it.edge("name").value }
-        assertEquals(listOf("id", "name", "email"), attrNames)
+        assertEquals(listOf("id", "firstname", "lastname", "email"), attrNames)
         assertEquals(1, (dozent.findChild("relationships") as NodeCollection).size())
     }
 
@@ -83,7 +83,7 @@ class TestHochschulBeispiel {
     fun dozentHatKonstruktorParamsUndListProperty() {
         val params     = (declaration("Dozent").findChild("constructorParams") as NodeCollection).toList()
         val paramNames = params.map { it.edge("name").value }
-        assertEquals(listOf("id", "name", "email"), paramNames)
+        assertEquals(listOf("id", "firstname", "lastname", "email"), paramNames)
         assertEquals("VAL", params[0].edge("mutability").value)  // id ist val
         assertEquals("VAR", params[1].edge("mutability").value)  // name ist var
 
@@ -139,7 +139,8 @@ class TestHochschulBeispiel {
         val code = KotlinTemplateGenerator.generate(codeModel)
         assertTrue(code.contains("data class Dozent("))
         assertTrue(code.contains("val id: UUID"))
-        assertTrue(code.contains("var name: String"))
+        assertTrue(code.contains("var firstname: String"))
+        assertTrue(code.contains("var lastname: String"))
         assertTrue(code.contains("var email: String"))
         assertTrue(code.contains("var hatModule: List<Modul> = emptyList()"))
     }
