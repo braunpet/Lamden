@@ -6,13 +6,30 @@ class FunctionRegistry {
     // Prädikats-Funktionen: (List<Any?>) -> Boolean — separate Map, kein Typ-Mischmasch
     private val predicates = mutableMapOf<String, (List<Any?>) -> Boolean>()
 
+    /**
+     * `required`/`optional`/`default` sind eingebaute Missing-Value-Konstrukte des Compilers
+     * (siehe [org.blackburn.lamden.dsl.ast.AstExpr.Required]), keine registrierbaren Funktionen.
+     * Eine gleichnamige Registrierung würde vom Compiler ohnehin nie aufgerufen (der erkennt diese
+     * drei Namen bereits beim Parsen), aber stillschweigend zu einer nutzlosen Registrierung führen
+     * — deshalb wird sie hier klar abgelehnt statt später verwirrend zu ignorieren.
+     */
+    private val reservedFunctionNames = setOf("required", "optional", "default")
+
+    private fun requireNotReserved(name: String) {
+        check(name !in reservedFunctionNames) {
+            "Funktionsname '$name' ist reserviert (eingebautes required/optional/default) und darf nicht registriert werden"
+        }
+    }
+
     /** Registriert eine einstellige Wert-Funktion. */
     fun register(name: String, fn: (Any?) -> Any?) {
+        requireNotReserved(name)
         fns[name] = { args -> fn(args.firstOrNull()) }
     }
 
     /** Registriert eine mehrstellige Wert-Funktion — alle Argumente werden als Liste übergeben. */
     fun registerMulti(name: String, fn: (List<Any?>) -> Any?) {
+        requireNotReserved(name)
         fns[name] = fn
     }
 
@@ -34,6 +51,7 @@ class FunctionRegistry {
      * ```
      */
     fun registerPredicate(name: String, fn: (List<Any?>) -> Boolean) {
+        requireNotReserved(name)
         predicates[name] = fn
     }
 

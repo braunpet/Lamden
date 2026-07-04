@@ -111,8 +111,13 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
         }
     }
 
-    /** Reservierte Alias-Namen: `root`/`parent` (Scope-Referenzen) und Bool-Literale. */
-    private val reservedAliasNames = setOf("root", "parent", "true", "false")
+    /**
+     * Reservierte Alias-Namen: `root`/`parent` (Scope-Referenzen), Bool-Literale, und die
+     * eingebauten Missing-Value-Konstrukte `required`/`optional`/`default` (auch wenn sie über
+     * die [FunctionRegistry] nicht registrierbar sind, siehe [FunctionRegistry], soll ein Alias
+     * gleichen Namens erst gar nicht möglich sein).
+     */
+    private val reservedAliasNames = setOf("root", "parent", "true", "false", "required", "optional", "default")
 
     private fun validateAliasDeclaration(alias: String) {
         if (alias in reservedAliasNames || registry.isRegistered(alias)) {
@@ -170,8 +175,35 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
 
     private fun compileLeafAssignment(a: AstStatement.Assignment): TransformRule {
         val targetPath = compileEdgePath(a.target.map { it as AstStep.Edge })
-        val source     = compileSource(a.source)
+        val targetDescription = "." + a.target.joinToString(".") { (it as AstStep.Edge).name }
+        val source = compileLeafSource(a.source, targetDescription)
         return TransformRule(targetPath, source)
+    }
+
+    /** Wie [compileSource], aber mit Zielbeschreibung für `required(...)`-Fehlermeldungen. */
+    private fun compileLeafSource(expr: AstExpr, targetDescription: String): RuleSource = when (expr) {
+        is AstExpr.Required -> compileGuarded(RuleSource.Guarded.Mode.REQUIRED, expr.expr, null, targetDescription)
+        is AstExpr.Optional -> compileGuarded(RuleSource.Guarded.Mode.OPTIONAL, expr.expr, null, targetDescription)
+        is AstExpr.Default  -> compileGuarded(RuleSource.Guarded.Mode.DEFAULT, expr.expr, expr.fallback, targetDescription)
+        else                -> compileSource(expr)
+    }
+
+    /**
+     * Kompiliert das innere `expr` (und ggf. `fallback`) von `required`/`optional`/`default` über
+     * [compileSource] — dieselbe Funktion, die auch gewöhnliche Leaf-Quellen kompiliert. Eine
+     * Verschachtelung (`required(optional(...))`) fällt dabei automatisch auf compileSource's
+     * generischen `else`-Zweig und wird dort mit einer klaren Fehlermeldung abgelehnt; es braucht
+     * dafür keinen eigenen Sonderfall.
+     */
+    private fun compileGuarded(
+        mode: RuleSource.Guarded.Mode,
+        innerExpr: AstExpr,
+        fallbackExpr: AstExpr?,
+        targetDescription: String
+    ): RuleSource.Guarded {
+        val inner = compileSource(innerExpr)
+        val fallback = fallbackExpr?.let { compileSource(it) }
+        return RuleSource.Guarded(mode, inner, fallback, targetDescription, renderExpr(innerExpr))
     }
 
     // -------------------------------------------------------------------------
@@ -247,6 +279,9 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
             }
             PathExpr.CombinedStep(listOf(left, right), strategy)
         }
+        is AstExpr.Required -> compileCollectionSource(source.expr)
+        is AstExpr.Optional -> compileCollectionSource(source.expr)
+        is AstExpr.Default  -> compileCollectionSource(source.expr)
         else -> error("Kann Collection-Quelle nicht aus $source ableiten")
     }
 
@@ -264,6 +299,9 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
                     ?.let { AstExpr.FuncCall(source.name, listOf(it)) }
             } else null
         }
+        is AstExpr.Required -> stripSourceCollection(source.expr)?.let { AstExpr.Required(it) }
+        is AstExpr.Optional -> stripSourceCollection(source.expr)?.let { AstExpr.Optional(it) }
+        is AstExpr.Default  -> stripSourceCollection(source.expr)?.let { AstExpr.Default(it, source.fallback) }
         else -> null
     }
 
@@ -273,6 +311,9 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
             if (idx < 0) source else AstExpr.Path(source.steps.take(idx + 1), source.root)
         }
         is AstExpr.FuncCall -> if (source.args.size == 1) sourceCollKey(source.args.single()) else source
+        is AstExpr.Required -> sourceCollKey(source.expr)
+        is AstExpr.Optional -> sourceCollKey(source.expr)
+        is AstExpr.Default  -> sourceCollKey(source.expr)
         else -> source
     }
 
@@ -356,6 +397,38 @@ internal class DslCompiler(private val registry: FunctionRegistry) {
         a == null              -> -1
         a is Number && b is Number -> a.toDouble().compareTo(b.toDouble())
         else                   -> a.toString().compareTo(b.toString())
+    }
+
+    /**
+     * Rendert einen [AstExpr] als lesbaren `.lam`-ähnlichen Text für Fehlermeldungen, insbesondere
+     * für `required(...)`, wenn die Auflösung fehlschlägt (siehe [RuleSource.Guarded.exprDescription]).
+     * Muss nicht exakt der Originalsyntax entsprechen — nur so aussagekräftig, dass Ziel und
+     * fehlender Quellpfad in der Fehlermeldung erkennbar sind.
+     */
+    private fun renderExpr(expr: AstExpr): String = when (expr) {
+        is AstExpr.Literal  -> if (expr.value is String) "\"${expr.value}\"" else expr.value.toString()
+        is AstExpr.Path     -> renderPath(expr)
+        is AstExpr.FuncCall -> "${expr.name}(${expr.args.joinToString(", ") { renderExpr(it) }})"
+        is AstExpr.Concat   -> "${renderExpr(expr.left)} + ${renderExpr(expr.right)}"
+        is AstExpr.Join     -> "${renderExpr(expr.left)} join ${renderExpr(expr.right)}"
+        is AstExpr.Required -> "required(${renderExpr(expr.expr)})"
+        is AstExpr.Optional -> "optional(${renderExpr(expr.expr)})"
+        is AstExpr.Default  -> "default(${renderExpr(expr.expr)}, ${renderExpr(expr.fallback)})"
+    }
+
+    private fun renderPath(p: AstExpr.Path): String {
+        val stepsStr = p.steps.joinToString(".") { s ->
+            when (s) {
+                is AstStep.Edge       -> s.name
+                is AstStep.Collection -> "${s.name}[*]"
+            }
+        }
+        return when (val root = p.root) {
+            AstPathRoot.Current  -> ".$stepsStr"
+            AstPathRoot.Root     -> if (stepsStr.isEmpty()) "root()" else "root().$stepsStr"
+            AstPathRoot.Parent   -> if (stepsStr.isEmpty()) "parent()" else "parent().$stepsStr"
+            is AstPathRoot.Alias -> "${root.name}.$stepsStr"
+        }
     }
 
     private fun flattenConcat(expr: AstExpr): List<AstExpr> = when (expr) {

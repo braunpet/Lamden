@@ -781,6 +781,66 @@ cannot be used as an alias name, and the inner alias may not shadow the outer on
 from an enclosing block. Chaining more than one `flatMap` in the same block header
 (`.a[*] flatMap .b[*] flatMap .c[*]`) is not supported yet and is rejected as a syntax error.
 
+### Missing Source Values
+
+Lamden uses null-skip semantics by default: if a source path cannot be resolved, the assignment is skipped.
+
+```
+.timezone = .location.timezone   # skipped if .location.timezone is absent — still no error
+```
+
+Three built-in constructs make the handling of a missing value explicit instead of relying on the default:
+
+- `required(expr)` — fail the transformation if `expr` cannot be resolved.
+- `optional(expr)` — skip the assignment if `expr` cannot be resolved (spells out today's default).
+- `default(expr, fallback)` — use `fallback` if `expr` cannot be resolved.
+
+```
+.code     = required(.iata)
+.timezone = optional(.location.timezone)
+.country  = default(.location.country, "Germany")
+```
+
+`required(...)` throws with a message naming both the target and the unresolved source expression, e.g.:
+
+```
+Required source expression .iata could not be resolved while assigning target .code.
+```
+
+`root()`, `parent()`, and `as alias` all work inside these constructs — including in collection and `flatMap` blocks:
+
+```
+.flights[*] from .aircraft[*] as aircraft {
+    .model        = required(aircraft.type)
+    .carrier      = default(aircraft.airline, "unknown")
+    .registration = optional(aircraft.registration)
+    .airportCode  = required(root().iata)
+}
+
+.orderLines[*] from .orders[*] as order flatMap .items[*] as item {
+    .orderNo  = required(order.orderNo)
+    .product  = required(item.product)
+    .quantity = default(item.quantity, 1)
+    .comment  = optional(item.comment)
+}
+```
+
+A `required(...)` failure anywhere inside a collection or `flatMap` block aborts the whole
+transformation — it is not scoped to just the one element that triggered it.
+
+An **invalid scope** (an unknown alias, or `parent()` used where there is no enclosing collection)
+is always an error, regardless of `required`/`optional`/`default` — only a missing *path* is
+subject to this null-skip/fail/fallback choice:
+
+```
+.x = optional(unknownAlias.name)   # still an error: unknown alias, not a missing path
+.x = default(unknownAlias.name, "fallback")   # still an error, "fallback" is never written
+```
+
+`required`/`optional`/`default` are built-in, not registrable functions — a `FunctionRegistry`
+registration under one of these three names is rejected. They also cannot be nested inside one
+another, and only function-call syntax is supported (no `.iata!` or `.x ?: "y"` shorthand).
+
 #### Multiple Blocks — Append to the Same Collection
 
 Several blocks with the same target name append their elements in order. This is how to merge elements from different source collections with different shapes into one target:
@@ -885,6 +945,7 @@ val result = airport.transformFrom(File("airport-transform.lam"), registry)
 | Nested collection scopes                | Nested `edges(...).from(...)` blocks | Nested `[*] from [*] { }` blocks      |
 | Access outer scopes                     | Manual in Kotlin (plain closures)  | `root()`, `parent()`, `from ... as alias` |
 | Flatten nested collections               | Manual in Kotlin (nested loops)    | `from .outer[*] as o flatMap .inner[*] as i` |
+| Explicit missing-value handling         | Manual in Kotlin (plain `?:`, etc.)| `required(...)` / `optional(...)` / `default(..., fallback)` |
 | Combine collections                     | `+` / `using`                      | `+` / `join[key]`                        |
 | Stored in version control as text       | No                                 | Yes                                      |
 | Arbitrary Kotlin logic                  | Yes                                | No                                       |

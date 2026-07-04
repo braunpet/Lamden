@@ -118,7 +118,7 @@ internal class AstBuilder {
             AstExpr.Join(buildExpr(ctx.left), buildExpr(ctx.right), null)
         is LamdenParser.FuncExprContext    -> {
             val args = ctx.argList()?.expr()?.map { buildExpr(it) } ?: emptyList()
-            AstExpr.FuncCall(ctx.name.text, args)
+            buildFuncOrGuard(ctx.name.text, args)
         }
         is LamdenParser.RootExprContext    ->
             AstExpr.Path(ctx.step().map { buildStep(it) }, AstPathRoot.Root)
@@ -131,6 +131,29 @@ internal class AstBuilder {
         is LamdenParser.LitExprContext     ->
             AstExpr.Literal(parseLiteral(ctx.literal()))
         else -> error("Unbekannter Expr-Typ: ${ctx::class.simpleName}")
+    }
+
+    /**
+     * `required`/`optional`/`default` are built-in missing-value constructs, not registrable
+     * user functions (see [org.blackburn.lamden.dsl.ast.AstExpr.Required]): they need to observe
+     * whether an argument resolved at all, which a normal function only sees as `null`. They are
+     * recognized here by name — the grammar parses them as ordinary [LamdenParser.FuncExprContext]
+     * — and their arity is validated immediately since the grammar itself allows any arg count.
+     */
+    private fun buildFuncOrGuard(name: String, args: List<AstExpr>): AstExpr = when (name) {
+        "required" -> {
+            if (args.size != 1) error("required(...) erwartet genau 1 Argument, aber ${args.size} wurden übergeben")
+            AstExpr.Required(args[0])
+        }
+        "optional" -> {
+            if (args.size != 1) error("optional(...) erwartet genau 1 Argument, aber ${args.size} wurden übergeben")
+            AstExpr.Optional(args[0])
+        }
+        "default" -> {
+            if (args.size != 2) error("default(...) erwartet genau 2 Argumente, aber ${args.size} wurden übergeben")
+            AstExpr.Default(args[0], args[1])
+        }
+        else -> AstExpr.FuncCall(name, args)
     }
 
     private fun parseLiteral(ctx: LamdenParser.LiteralContext): Any = when {

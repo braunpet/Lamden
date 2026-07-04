@@ -42,6 +42,19 @@ sealed class AstExpr {
     data class FuncCall(val name: String, val args: List<AstExpr>) : AstExpr()
     data class Concat(val left: AstExpr, val right: AstExpr) : AstExpr()
     data class Join(val left: AstExpr, val right: AstExpr, val key: String?) : AstExpr()
+
+    /**
+     * `required(expr)`: [expr] must resolve, otherwise the transformation fails with an error
+     * naming the target and [expr]. Special built-in, not a registrable [FuncCall] — it needs to
+     * observe whether [expr] resolved at all, not just its (possibly absent) value.
+     */
+    data class Required(val expr: AstExpr) : AstExpr()
+
+    /** `optional(expr)`: makes today's null-skip semantics explicit — same behavior as a bare [expr]. */
+    data class Optional(val expr: AstExpr) : AstExpr()
+
+    /** `default(expr, fallback)`: uses [fallback] when [expr] does not resolve. */
+    data class Default(val expr: AstExpr, val fallback: AstExpr) : AstExpr()
 }
 
 /**

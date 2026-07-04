@@ -30,4 +30,21 @@ sealed class RuleSource {
         val inner: PathExpr.CollectionStep,
         val innerAlias: String?
     ) : RuleSource()
+
+    /**
+     * `required(inner)`, `optional(inner)`, `default(inner, fallback)`: wraps another
+     * [RuleSource] ([Single] or [Multi] — never [FlatMap] or another [Guarded], see
+     * [TransformEngine]'s `resolveGuardedSource`) with explicit missing-value handling instead
+     * of ordinary null-skip. [targetDescription] and [exprDescription] are pre-rendered source
+     * text, used only to build the error message when [Mode.REQUIRED] hits a missing value.
+     */
+    class Guarded(
+        val mode: Mode,
+        val inner: RuleSource,
+        val fallback: RuleSource?,
+        val targetDescription: String,
+        val exprDescription: String
+    ) : RuleSource() {
+        enum class Mode { REQUIRED, OPTIONAL, DEFAULT }
+    }
 }

@@ -96,6 +96,7 @@ internal object TransformEngine {
      *   then calls [writeToTarget] with the combined result.
      * - [RuleSource.FlatMap]: delegates entirely to [applyFlatMapRule], which writes its result
      *   directly rather than going through [writeToTarget] (see there for why).
+     * - [RuleSource.Guarded]: delegates to [applyGuardedRule] (`required`/`optional`/`default`).
      *
      * A `null` result from either resolution or the combiner function causes the rule to be
      * skipped silently (null-skip).
@@ -116,7 +117,88 @@ internal object TransformEngine {
                 writeToTarget(scope, value, steps, rule, target)
             }
             is RuleSource.FlatMap -> applyFlatMapRule(scope, rule, src, steps, target)
+            is RuleSource.Guarded -> applyGuardedRule(scope, rule, src, steps, target)
         }
+    }
+
+    /**
+     * Applies a `required(...)` / `optional(...)` / `default(..., fallback)` rule.
+     *
+     * Resolves [RuleSource.Guarded.inner] via [resolveGuardedSource]. On [GuardResult.Missing]:
+     * - [RuleSource.Guarded.Mode.REQUIRED] throws, naming the target and the source expression —
+     *   this propagates all the way out of the transformation (no `try`/`catch` anywhere in the
+     *   recursive [evaluate] call chain swallows it), so a single missing required value aborts
+     *   the whole transform rather than just skipping the element it was found on.
+     * - [RuleSource.Guarded.Mode.OPTIONAL] returns without writing anything — ordinary null-skip,
+     *   just spelled out explicitly in the script.
+     * - [RuleSource.Guarded.Mode.DEFAULT] resolves [RuleSource.Guarded.fallback] instead; if the
+     *   fallback is itself [GuardResult.Missing], the assignment is skipped (nothing sensible to
+     *   write), matching the same null-skip default.
+     */
+    private fun applyGuardedRule(scope: Scope, rule: TransformRule, src: RuleSource.Guarded, steps: List<PathExpr>, target: Node) {
+        val value: Any = when (val result = resolveGuardedSource(scope, src.inner)) {
+            is GuardResult.Value -> result.value
+            GuardResult.Missing -> when (src.mode) {
+                RuleSource.Guarded.Mode.REQUIRED ->
+                    error("Required source expression ${src.exprDescription} could not be resolved while assigning target ${src.targetDescription}.")
+                RuleSource.Guarded.Mode.OPTIONAL -> return
+                RuleSource.Guarded.Mode.DEFAULT -> {
+                    val fallback = src.fallback ?: error("default(...) benötigt einen Fallback-Ausdruck")
+                    when (val fallbackResult = resolveGuardedSource(scope, fallback)) {
+                        is GuardResult.Value -> fallbackResult.value
+                        GuardResult.Missing  -> return
+                    }
+                }
+            }
+        }
+        writeToTarget(scope, value, steps, rule, target)
+    }
+
+    /**
+     * Resolves a [RuleSource] used inside `required(...)` / `optional(...)` / `default(...)` to a
+     * [GuardResult], distinguishing "resolved to a value" from "could not be resolved" instead of
+     * collapsing both into a silent `null` the way ordinary rule evaluation does.
+     *
+     * [RuleSource.Multi] is the one place this genuinely differs from the unguarded path: a plain
+     * `.label = concat(.firstName, .lastName)` still joins around a missing argument (existing
+     * behavior, unchanged). But `required(concat(.firstName, .lastName))` must fail if either
+     * argument is missing — so here, the combiner function is only invoked once every argument
+     * has resolved; any missing argument makes the whole call [GuardResult.Missing] without
+     * calling [RuleSource.Multi.fn] at all.
+     */
+    private fun resolveGuardedSource(scope: Scope, source: RuleSource): GuardResult = when (source) {
+        is RuleSource.Single -> {
+            val raw = resolveSource(scope, scope.current, source.path)
+            if (raw == null) GuardResult.Missing
+            else {
+                val nodeTransform = source.nodeTransform
+                val resolved = if (nodeTransform != null && raw is Node) nodeTransform(raw) else raw
+                val finalValue: Any? = when (resolved) {
+                    is Node -> if (resolved.isLeaf()) {
+                        var r: Any? = resolved.value
+                        for (t in source.transforms) r = t(r)
+                        r
+                    } else resolved
+                    is NodeCollection -> resolved
+                    else -> {
+                        var r: Any? = resolved
+                        for (t in source.transforms) r = t(r)
+                        r
+                    }
+                }
+                if (finalValue == null) GuardResult.Missing else GuardResult.Value(finalValue)
+            }
+        }
+        is RuleSource.Multi -> {
+            val argValues = source.paths.map { resolveLeafValue(scope, it) }
+            if (argValues.any { it == null }) GuardResult.Missing
+            else {
+                val result = source.fn(argValues)
+                if (result == null) GuardResult.Missing else GuardResult.Value(result)
+            }
+        }
+        is RuleSource.FlatMap -> error("flatMap kann nicht als Argument von required/optional/default verwendet werden")
+        is RuleSource.Guarded -> error("required/optional/default dürfen nicht ineinander verschachtelt werden")
     }
 
     /**
