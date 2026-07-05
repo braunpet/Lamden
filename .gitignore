@@ -9,6 +9,7 @@
 *.fls 
 *.fdb_latexmk
 *.synctex.gz
+.intellijPlatform
 
 # Log file
 *.log
