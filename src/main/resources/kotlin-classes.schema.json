@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blackburn.org/lamden/schema/kotlin-classes.schema.json",
+  "title": "Lamden Kotlin-CodeModel",
+  "description": "Beschreibt den gültigen Aufbau des CodeModel-Baums, aus dem das FreeMarker-Template kotlin_class.ftl Kotlin-Quellcode generiert (Data-/Open-/Abstract-Classes und Enumerations).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["packageName", "declarations"],
+  "properties": {
+    "packageName": {
+      "type": "string",
+      "description": "Zielpackage des generierten Kotlin-Codes.",
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "declarations": {
+      "type": "array",
+      "description": "Die zu generierenden Kotlin-Deklarationen (Klassen und Enumerations).",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/declaration" }
+    }
+  },
+  "$defs": {
+    "visibility": {
+      "type": "string",
+      "description": "Sichtbarkeitsmodifikator. Ohne Angabe (bzw. PUBLIC) wird kein Modifikator generiert.",
+      "enum": ["PUBLIC", "INTERNAL", "PROTECTED", "PRIVATE"]
+    },
+    "declaration": {
+      "description": "Eine einzelne Kotlin-Deklaration: entweder eine Enumeration oder eine Klasse.",
+      "oneOf": [
+        { "$ref": "#/$defs/enumDeclaration" },
+        { "$ref": "#/$defs/classDeclaration" }
+      ]
+    },
+    "enumDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "entries"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name der Enum-Klasse.",
+          "minLength": 1
+        },
+        "kind": { "const": "ENUM_CLASS" },
+        "visibility": { "$ref": "#/$defs/visibility" },
+        "entries": {
+          "type": "array",
+          "description": "Die Enum-Konstanten in Deklarationsreihenfolge.",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/enumEntry" }
+        }
+      }
+    },
+    "enumEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name der Enum-Konstante.",
+          "minLength": 1
+        }
+      }
+    },
+    "classDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name der Klasse.",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "description": "Art der Klasse. DATA_CLASS/OPEN_CLASS/ABSTRACT_CLASS erzeugen den jeweiligen Modifikator, CLASS eine gewöhnliche class.",
+          "enum": ["DATA_CLASS", "OPEN_CLASS", "ABSTRACT_CLASS", "CLASS"]
+        },
+        "visibility": { "$ref": "#/$defs/visibility" },
+        "constructorParams": {
+          "type": "array",
+          "description": "Primäre Konstruktor-Parameter der Klasse, in Deklarationsreihenfolge.",
+          "items": { "$ref": "#/$defs/constructorParam" }
+        },
+        "properties": {
+          "type": "array",
+          "description": "Zusätzliche Properties im Klassenkörper (nicht Teil des Konstruktors).",
+          "items": { "$ref": "#/$defs/property" }
+        },
+        "functions": {
+          "type": "array",
+          "description": "Funktionen/Methoden der Klasse.",
+          "items": { "$ref": "#/$defs/function" }
+        },
+        "initBlocks": {
+          "type": "array",
+          "description": "Zusätzliche init-Blöcke mit require(...)-Prüfungen.",
+          "items": { "$ref": "#/$defs/initBlock" }
+        }
+      }
+    },
+    "constructorParam": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mutability", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Parameter-/Propertyname.",
+          "minLength": 1
+        },
+        "mutability": {
+          "type": "string",
+          "description": "VAR erzeugt var, VAL erzeugt val.",
+          "enum": ["VAR", "VAL"]
+        },
+        "type": { "$ref": "#/$defs/typeRef" },
+        "defaultValue": {
+          "description": "Optionaler Default-Wert. Bei type.name == \"String\" wird der Wert automatisch in Anführungszeichen gesetzt; ansonsten wird er unverändert als Kotlin-Ausdruck übernommen (z. B. \"emptyList()\", \"StudentStatus.BEWORBEN\" oder eine Zahl).",
+          "type": ["string", "number", "boolean"]
+        },
+        "annotations": {
+          "type": "array",
+          "description": "Annotationen am Konstruktor-Parameter (z. B. @Pattern).",
+          "items": { "$ref": "#/$defs/annotation" }
+        },
+        "constraints": {
+          "type": "array",
+          "description": "MIN/MAX-Wertebereichsprüfungen, die als require(...) im init-Block generiert werden. Nur wirksam, wenn type.nullable == false.",
+          "items": { "$ref": "#/$defs/constraint" }
+        }
+      }
+    },
+    "property": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mutability", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Propertyname.",
+          "minLength": 1
+        },
+        "mutability": {
+          "type": "string",
+          "description": "VAR erzeugt var, VAL erzeugt val.",
+          "enum": ["VAR", "VAL"]
+        },
+        "type": { "$ref": "#/$defs/typeRef" },
+        "defaultValue": {
+          "description": "Optionaler Default-Wert, siehe constructorParam.defaultValue.",
+          "type": ["string", "number", "boolean"]
+        }
+      }
+    },
+    "function": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "abstract"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Funktionsname.",
+          "minLength": 1
+        },
+        "visibility": { "$ref": "#/$defs/visibility" },
+        "abstract": {
+          "type": "boolean",
+          "description": "Ob die Funktion als abstract deklariert wird (sonst wird ein leerer TODO()-Body generiert)."
+        },
+        "parameters": {
+          "type": "array",
+          "description": "Parameter der Funktion.",
+          "items": { "$ref": "#/$defs/functionParameter" }
+        },
+        "returnType": {
+          "description": "Optionaler Rückgabetyp. Fehlt er, wird kein Rückgabetyp generiert (Unit).",
+          "$ref": "#/$defs/typeRef"
+        }
+      }
+    },
+    "functionParameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Parametername.",
+          "minLength": 1
+        },
+        "type": { "$ref": "#/$defs/typeRef" }
+      }
+    },
+    "initBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expression"],
+      "properties": {
+        "expression": {
+          "type": "string",
+          "description": "Boolescher Kotlin-Ausdruck, der unverändert in require(...) eingesetzt wird.",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "description": "Optionale Fehlermeldung für require(...) { \"...\" }."
+        }
+      }
+    },
+    "typeRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "nullable"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Kotlin-Typname, z. B. String, Int, UUID, List oder der Name einer anderen Deklaration.",
+          "minLength": 1
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "Ob dem Typ ein ? angehängt wird."
+        },
+        "typeArg": {
+          "type": "string",
+          "description": "Optionales Typargument für generische Typen, z. B. \"Kurswahl\" bei List<Kurswahl>.",
+          "minLength": 1
+        }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Annotationsname ohne @, z. B. \"Pattern\".",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "array",
+          "description": "Argumente der Annotation, in Deklarationsreihenfolge.",
+          "items": { "$ref": "#/$defs/annotationArgument" }
+        }
+      }
+    },
+    "annotationArgument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Optionaler Parametername für ein benanntes Argument (name = value).",
+          "minLength": 1
+        },
+        "value": {
+          "type": "string",
+          "description": "Fertig formatierter Kotlin-Quelltext-Ausdruck des Arguments (z. B. bereits inklusive Anführungszeichen bei Strings)."
+        }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Art der Wertebereichsprüfung.",
+          "enum": ["MIN", "MAX"]
+        },
+        "value": {
+          "type": "number",
+          "description": "Grenzwert. Bei String-Typen wird die Länge geprüft, sonst der Wert selbst."
+        },
+        "message": {
+          "type": "string",
+          "description": "Optionale Fehlermeldung für require(...) { \"...\" }."
+        }
+      }
+    }
+  }
+}

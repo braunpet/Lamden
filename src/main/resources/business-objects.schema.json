@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blackburn.org/lamden/schema/business-model.schema.json",
+  "title": "Lamden Business-Model",
+  "description": "Beschreibt den gültigen Aufbau von YAML-Dateien, die Business-Klassen (Entities) samt ihrer Attribute und Beziehungen für die Lamden-Codegenerierung definieren.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["packageName", "modelName", "generatorVersion", "businessObjects"],
+  "properties": {
+    "packageName": {
+      "type": "string",
+      "description": "Vollqualifizierter Zielpackage-Name für generierten Code.",
+      "minLength": 1,
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$"
+    },
+    "modelName": {
+      "type": "string",
+      "description": "Sprechender Name des Gesamtmodells.",
+      "minLength": 1
+    },
+    "generatorVersion": {
+      "type": "integer",
+      "description": "Versionsnummer des Codegenerator-Formats.",
+      "minimum": 1
+    },
+    "businessObjects": {
+      "type": "array",
+      "description": "Die im Modell definierten Business-Klassen.",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/businessObject" }
+    }
+  },
+  "$defs": {
+    "businessObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "attributes"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name der Business-Klasse.",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string",
+          "description": "Optionale, für Menschen lesbare Beschreibung der Business-Klasse."
+        },
+        "visibility": {
+          "type": "string",
+          "description": "Sichtbarkeit der generierten Klasse.",
+          "enum": ["PUBLIC", "INTERNAL", "PRIVATE"]
+        },
+        "attributes": {
+          "type": "array",
+          "description": "Skalare Felder der Business-Klasse.",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/attribute" }
+        },
+        "relationships": {
+          "type": "array",
+          "description": "Beziehungen zu anderen Business-Klassen.",
+          "items": { "$ref": "#/$defs/relationship" }
+        }
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "mutable", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name des Attributs.",
+          "minLength": 1
+        },
+        "mutable": {
+          "type": "boolean",
+          "description": "Ob das generierte Property veränderbar (var) oder unveränderbar (val) ist."
+        },
+        "defaultValue": {
+          "description": "Optionaler Default-Wert des Attributs.",
+          "type": ["string", "number", "boolean"]
+        },
+        "type": { "$ref": "#/$defs/typeRef" },
+        "constraints": {
+          "type": "array",
+          "description": "Optionale Validierungsregeln für den Attributwert.",
+          "items": { "$ref": "#/$defs/constraint" }
+        }
+      }
+    },
+    "typeRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["typeName", "nullable"],
+      "properties": {
+        "typeName": {
+          "type": "string",
+          "description": "Name des skalaren Zieltyps.",
+          "minLength": 1,
+          "examples": ["UUID", "String", "Int", "LocalDate", "LocalTime"]
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "Ob der Wert null sein darf."
+        }
+      }
+    },
+    "constraint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Art der Validierungsregel.",
+          "enum": ["EMAIL", "MIN", "MAX"]
+        },
+        "value": {
+          "type": "integer",
+          "description": "Parameter der Validierungsregel (z. B. Grenzwert bei MIN/MAX). Nicht jede Regelart benötigt einen Wert (z. B. EMAIL)."
+        }
+      }
+    },
+    "relationship": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "target", "multiplicity"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name der Beziehung.",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string",
+          "description": "Name der Business-Klasse, auf die die Beziehung verweist.",
+          "minLength": 1
+        },
+        "multiplicity": {
+          "type": "string",
+          "description": "Kardinalität der Beziehung.",
+          "enum": ["ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_ONE", "MANY_TO_MANY"]
+        }
+      }
+    }
+  }
+}
