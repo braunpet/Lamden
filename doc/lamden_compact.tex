@@ -1,0 +1,1384 @@
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{geometry}
+
+\geometry{margin=2.5cm}
+
+\usetikzlibrary{arrows.meta, positioning, calc}
+
+% ---------------------------------------------------------------------------
+% Farben und Stile
+% ---------------------------------------------------------------------------
+
+\definecolor{lamdenBlue}{HTML}{1F4E79}
+\definecolor{lamdenGreen}{HTML}{4F7F3F}
+\definecolor{lamdenGray}{HTML}{F4F4F4}
+\definecolor{lamdenRed}{HTML}{9C3B3B}
+
+% ---------------------------------------------------------------------------
+% Identitaetsfarben: gleiche Farbe = einander entsprechende Knoten
+% (in Quell- und Zielbaum, oder ueber mehrere Quell-Collections hinweg)
+% ---------------------------------------------------------------------------
+\colorlet{idA}{blue!65!black}
+\colorlet{idB}{green!45!black}
+\colorlet{idC}{orange!85!black}
+\colorlet{idD}{violet}
+\colorlet{idE}{teal}
+\colorlet{idF}{magenta!70!black}
+\colorlet{idG}{brown!80!black}
+\colorlet{idH}{cyan!70!black}
+
+\tikzset{
+  treeNode/.style={
+    draw,
+    line width=0.8pt,
+    inner sep=0pt
+  },
+  rootNode/.style={
+    treeNode,
+    circle,
+    thick,
+    minimum size=6mm,
+    fill=black!12
+  },
+  leafNode/.style={
+    treeNode,
+    circle,
+    minimum size=5mm,
+    fill=white
+  },
+  collectionNode/.style={
+    treeNode,
+    rectangle,
+    minimum size=5mm,
+    fill=white
+  },
+  elementNode/.style={
+    treeNode,
+    circle,
+    minimum size=4mm,
+    fill=white
+  },
+  droppedNode/.style={
+    leafNode,
+    dashed,
+    draw=black!45,
+    fill=black!8
+  },
+  droppedElement/.style={
+    elementNode,
+    dashed,
+    draw=black!45,
+    fill=black!8
+  },
+  droppedCollection/.style={
+    collectionNode,
+    dashed,
+    draw=black!45,
+    fill=black!8
+  },
+  newNode/.style={
+    leafNode,
+    dashed
+  },
+  newElement/.style={
+    elementNode,
+    dashed
+  },
+  newCollection/.style={
+    collectionNode,
+    dashed
+  },
+  literalNode/.style={
+    newNode
+  },
+  transformationArrow/.style={
+    -{Latex[length=3mm]},
+    thick,
+    draw=lamdenBlue
+  },
+  corrArrow/.style={
+    -{Latex[length=2mm]},
+    thin,
+    dashed,
+    draw=black!55
+  },
+  note/.style={
+    font=\footnotesize,
+    align=center
+  }
+}
+
+\lstdefinelanguage{Lamden}{
+  morekeywords={from,as,flatMap,sortBy,groupBy,required,optional,default,root,parent,true,false},
+  sensitive=true,
+  morecomment=[l]{\#},
+  morestring=[b]",
+}
+
+\lstset{
+  language=Lamden,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{lamdenBlue}\bfseries,
+  stringstyle=\color{lamdenGreen},
+  commentstyle=\color{gray}\itshape,
+  columns=fullflexible,
+  keepspaces=true,
+  frame=single,
+  rulecolor=\color{gray!40},
+  backgroundcolor=\color{gray!5}
+}
+
+\title{Lamden Mapping-DSL: Strukturveränderungen im Überblick}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section*{Legende}
+
+Die folgenden Diagramme zeigen ausschließlich die \emph{Struktur} von Quell- und
+Zielbaum, keine Werte. Form und Farbe der Knoten folgen dabei durchgängig denselben
+Regeln:
+
+\begin{center}
+\renewcommand{\arraystretch}{1.6}
+\begin{tabular}{cl}
+\begin{tikzpicture}\node[rootNode]{};\end{tikzpicture} & Wurzelknoten \\
+\begin{tikzpicture}\node[leafNode, draw=idA, fill=idA!20]{};\end{tikzpicture} & normaler Knoten (\texttt{Node}) \\
+\begin{tikzpicture}\node[collectionNode, draw=idA, fill=idA!20]{};\end{tikzpicture} & Collection-Knoten (\texttt{NodeCollection}) \\
+\begin{tikzpicture}\node[elementNode, draw=idA, fill=idA!20]{};\end{tikzpicture} & Element einer Collection \\
+\begin{tikzpicture}\node[droppedNode]{};\end{tikzpicture} & entfällt im Zielbaum (kein Gegenstück) \\
+\begin{tikzpicture}\node[newNode, draw=idC, fill=idC!20]{};\end{tikzpicture} & neu im Zielbaum (kein Gegenstück im Quellbaum) \\
+\end{tabular}
+\end{center}
+
+\noindent
+Gleiche Füllfarbe in Quell- und Zielbaum markiert einander entsprechende Knoten
+(dieselbe Farbe kann in jedem Beispiel neu vergeben werden). Gestrichelte, farbige
+Konturen ohne Pendant auf der anderen Seite kennzeichnen neu erzeugte Struktur;
+gestrichelte graue Konturen kennzeichnen Struktur, die im Zielbaum keine Entsprechung
+hat. Vereinzelte dünne, gestrichelte Pfeile zeigen Korrespondenzen, die sich nicht
+allein über Farbe ausdrücken lassen (z.\,B. mehrere Quellknoten, die in einem
+Zielknoten zusammengeführt werden).
+
+\section*{Beispiel: Umbenennen und Auswählen von Knoten}
+
+Dieses kleine Beispiel zeigt eine einfache Transformation mit Whitelist-Semantik.
+Aus dem Quellbaum werden nur die explizit angegebenen Felder in den Zielbaum übernommen.
+Der Knoten \texttt{iata} wird dabei in \texttt{code} umbenannt.
+Der Knoten \texttt{name} wird unverändert übernommen.
+Der Knoten \texttt{gates} wird nicht angegeben und erscheint deshalb nicht im Zielbaum.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  sibling distance=1.2cm,
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot) {}
+  child { node[leafNode, draw=idA, fill=idA!20] (sourceName) {} }
+  child { node[leafNode, draw=idB, fill=idB!20] (sourceIata) {} }
+  child { node[droppedNode] (sourceGates) {} };
+
+\node[note, above=4mm of sourceRoot] {Quellbaum};
+
+\node[rootNode, right=3.6cm of sourceRoot] (targetRoot) {}
+  child { node[leafNode, draw=idB, fill=idB!20] (targetCode) {} }
+  child { node[leafNode, draw=idA, fill=idA!20] (targetName) {} };
+
+\node[note, above=4mm of targetRoot] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.8cm]sourceRoot.east) -- node[above, note] {Mapping} ([xshift=-0.8cm]targetRoot.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.code = .iata
+.name = .name
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Die Transformationsregel beschreibt nicht eine lokale Änderung am bestehenden Baum,
+sondern die Konstruktion eines neuen Zielbaums:
+
+\[
+\texttt{SourceTree} \longrightarrow \texttt{TargetTree}
+\]
+
+Die Zielstruktur ist explizit. Alles, was nicht durch eine Regel erzeugt wird,
+erscheint nicht im Ergebnis. Genau dadurch unterscheidet sich diese Mapping-DSL
+von einer Rewrite-DSL mit Preserve-by-default-Semantik.
+
+\section*{Beispiel: Collection-Knoten mit mehreren Kindern}
+
+Dieses Beispiel zeigt eine \texttt{NodeCollection}: einen Knoten ohne eigenen Wert, der stattdessen
+eine geordnete Liste gleichartiger Kindelemente besitzt (\texttt{aircraft[*]}). Mit der Blocksyntax
+\texttt{from .aircraft[*] \{ ... \}} wird für jedes Element der Quell-Collection unabhängig ein
+Element der Ziel-Collection \texttt{flights[*]} erzeugt. Die Whitelist-Semantik gilt dabei pro
+Element: Der Knoten \texttt{status} wird nicht angegeben und erscheint deshalb in keinem
+Zielelement.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={sibling distance=1.5cm},
+  level 3/.style={sibling distance=0.9cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot2) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (sourceAircraft) {}
+    child { node[elementNode] (sourceA0) {}
+      child { node[leafNode, draw=idD, fill=idD!20] (sourceType0) {} }
+      child { node[droppedNode] (sourceStatus0) {} }
+    }
+    child { node[elementNode] (sourceA1) {}
+      child { node[leafNode, draw=idD, fill=idD!20] (sourceType1) {} }
+      child { node[droppedNode] (sourceStatus1) {} }
+    }
+  };
+
+\node[note, above=4mm of sourceRoot2] {Quellbaum};
+
+\node[rootNode, right=4.6cm of sourceRoot2] (targetRoot2) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (targetFlights) {}
+    child { node[elementNode] (targetF0) {}
+      child { node[leafNode, draw=idD, fill=idD!20] {} }
+    }
+    child { node[elementNode] (targetF1) {}
+      child { node[leafNode, draw=idD, fill=idD!20] {} }
+    }
+  };
+
+\node[note, above=4mm of targetRoot2] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=1cm]sourceRoot2.east) -- node[above, note] {Mapping} ([xshift=-1cm]targetRoot2.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.flights[*] from .aircraft[*] {
+    .model = .type
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Auch hier entsteht ein neuer Zielbaum, keine In-place-Änderung. Die Blocksyntax
+\texttt{from .aircraft[*] \{ ... \}} bindet für den Blockkörper jeweils das aktuelle
+Element der Quell-Collection; aus jedem Element wird unabhängig ein Element der
+Ziel-Collection konstruiert. Die Whitelist-Semantik gilt dabei pro Element: Felder ohne
+eigene Zuweisungsregel im Block (hier \texttt{status}) erscheinen in keinem Zielelement.
+
+\section*{Beispiel: Literale}
+
+Ein Zielfeld muss nicht aus einem Quellfeld stammen. Ein Literal (Zahl, String oder Boolean)
+erzeugt einen Zielknoten unabhängig vom Quellbaum — auch dann, wenn der Quellbaum das
+entsprechende Feld gar nicht besitzt.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  sibling distance=1.1cm,
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot3) {};
+
+\node[note, above=4mm of sourceRoot3] {Quellbaum};
+
+\node[rootNode, right=3.4cm of sourceRoot3] (targetRoot3) {}
+  child { node[literalNode, draw=idC, fill=idC!20] (targetVersion) {} }
+  child { node[literalNode, draw=idD, fill=idD!20] (targetKind) {} }
+  child { node[literalNode, draw=idE, fill=idE!20] (targetActive) {} };
+
+\node[note, above=4mm of targetRoot3] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.8cm]sourceRoot3.east) -- node[above, note] {Mapping} ([xshift=-0.8cm]targetRoot3.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.version = 1
+.kind    = "AIRPORT"
+.active  = true
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Literale sind konstante Quellausdrücke: Sie werden nicht gegen den Quellbaum aufgelöst,
+sondern direkt in den Zielbaum geschrieben. Das ist besonders nützlich für Metadaten, die
+das Quellmodell selbst nicht kennt, zum Beispiel eine feste Formatversion oder ein
+konstantes Typkürzel. Literale funktionieren genauso innerhalb von Collection-Blöcken —
+dort gilt der konstante Wert dann für jedes erzeugte Element.
+
+\section*{Beispiel: Level-Flatten — Zwischenebene entfernen}
+
+Ist der Quellpfad länger als der Zielpfad, entfällt die Zwischenebene im Zielbaum. Aus
+\texttt{location.city} und \texttt{location.timezone} werden im Ziel die flachen Felder
+\texttt{city} und \texttt{timezone} — der Knoten \texttt{location} selbst erscheint nicht.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  sibling distance=1.2cm,
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot4) {}
+  child { node[droppedNode] (sourceLocation) {}
+    child { node[leafNode, draw=idA, fill=idA!20] {} }
+    child { node[leafNode, draw=idB, fill=idB!20] {} }
+  };
+
+\node[note, above=4mm of sourceRoot4] {Quellbaum};
+
+\node[rootNode, right=3.8cm of sourceRoot4] (targetRoot4) {}
+  child { node[leafNode, draw=idA, fill=idA!20] (targetCity) {} }
+  child { node[leafNode, draw=idB, fill=idB!20] (targetTimezone) {} };
+
+\node[note, above=4mm of targetRoot4] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot4.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot4.west);
+
+\node[note, below=3mm of sourceRoot4, xshift=1.9cm, text width=2.6cm] {
+  Zwischenebene entfällt, Kinder bleiben
+};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.city     = .location.city
+.timezone = .location.timezone
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Der Quellpfad \texttt{.location.city} navigiert durch den Zwischenknoten \texttt{location},
+aber der Zielpfad ist mit \texttt{.city} nur einen Schritt lang. Die Transformation
+\glqq überspringt\grqq{} damit die Zwischenebene: Sie kopiert den Wert, nicht die Struktur. Der
+Knoten \texttt{location} wird im Zielbaum an keiner Stelle angelegt, da keine Regel ihn
+selbst referenziert.
+
+\section*{Beispiel: Level-Insert — Zwischenebene einfügen}
+
+Der umgekehrte Fall: Ist der Zielpfad länger als der Quellpfad, wird eine neue
+Zwischenebene eingefügt. Aus den flachen Feldern \texttt{city} und \texttt{country} wird
+im Ziel ein neuer Knoten \texttt{geo} mit genau diesen beiden Feldern als Kindern.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  sibling distance=1.2cm,
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot5) {}
+  child { node[leafNode, draw=idA, fill=idA!20] (sourceCity) {} }
+  child { node[leafNode, draw=idB, fill=idB!20] (sourceCountry) {} };
+
+\node[note, above=4mm of sourceRoot5] {Quellbaum};
+
+\node[rootNode, right=3.8cm of sourceRoot5] (targetRoot5) {}
+  child { node[newNode, draw=idC, fill=idC!20] (targetGeo) {}
+    child { node[leafNode, draw=idA, fill=idA!20] {} }
+    child { node[leafNode, draw=idB, fill=idB!20] {} }
+  };
+
+\node[note, above=4mm of targetRoot5] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot5.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot5.west);
+
+\node[note, right=3mm of targetGeo, text width=2.4cm] {
+  neue Zwischenebene
+};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.geo.city    = .city
+.geo.country = .country
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Level-Insert ist die Umkehrung von Level-Flatten: Der Zielpfad \texttt{.geo.city}
+navigiert eine Ebene tiefer als der Quellpfad \texttt{.city}. Die Transformation legt den
+fehlenden Zwischenknoten \texttt{geo} implizit an, sobald ihn mindestens eine Regel
+referenziert. Level-Flatten und Level-Insert zeigen zusammen, dass sich Quell- und
+Zielstruktur unabhängig voneinander wählen lassen — die Baumform selbst ist Teil der
+Abbildung, nicht nur die Werte.
+
+\section*{Beispiel: Werttransformation mit Funktionen}
+
+Eine eingebaute Funktion verändert den Wert eines Feldes, ohne die Baumform zu ändern.
+Mehrere Funktionen lassen sich zu einer Pipeline verketten — die innerste Funktion wird
+zuerst angewendet.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  sibling distance=1.1cm,
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot6) {}
+  child { node[leafNode, draw=idA, fill=idA!20] (sourceIata6) {} };
+
+\node[note, above=4mm of sourceRoot6] {Quellbaum};
+
+\node[rootNode, right=3.4cm of sourceRoot6] (targetRoot6) {}
+  child { node[leafNode, draw=idA, fill=idA!20] (targetCode6) {} };
+
+\node[note, above=4mm of targetRoot6] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.8cm]sourceRoot6.east) -- node[above, note] {Mapping} ([xshift=-0.8cm]targetRoot6.west);
+
+\node[note, below=1cm of sourceRoot6, text width=3.2cm] {Struktur unverändert, nur der Wert wandelt sich};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.code = lowercase(.iata)
+\end{lstlisting}
+
+Mehrere Funktionen bilden eine Pipeline; die innerste Funktion wird zuerst angewendet:
+
+\begin{lstlisting}
+.code = trim(lowercase(.iata))
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Anders als bei Rename, Level-Flatten oder Level-Insert verändert sich hier nicht die
+Struktur, sondern nur der Wert selbst: \texttt{iata = \textquotedbl MUC\textquotedbl} wird zu \texttt{code = \textquotedbl muc\textquotedbl}.
+Eingebaute Funktionen wie \texttt{lowercase}, \texttt{uppercase}, \texttt{trim},
+\texttt{toString}, \texttt{toInt} und \texttt{toDouble} lassen sich beliebig
+verschachteln; jede Ebene der Verschachtelung entspricht einem weiteren
+Verarbeitungsschritt in der Pipeline.
+
+\section*{Beispiel: Eigene Funktionen}
+
+Über die \texttt{FunctionRegistry} lassen sich zusätzliche Funktionen in Kotlin
+registrieren und im Skript unter ihrem Namen aufrufen. Eine mehrstellige Funktion
+(\texttt{registerMulti}) erhält dabei alle aufgelösten Argumente als Liste — so lassen
+sich mehrere Quellfelder zu einem Zielfeld zusammenführen.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  sibling distance=1.1cm,
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot7) {}
+  child { node[leafNode, draw=idA, fill=idA!20] (sourceFirst7) {} }
+  child { node[leafNode, draw=idB, fill=idB!20] (sourceLast7) {} };
+
+\node[note, above=4mm of sourceRoot7] {Quellbaum};
+
+\node[rootNode, right=3.6cm of sourceRoot7] (targetRoot7) {}
+  child { node[leafNode, draw=idC, fill=idC!20] (targetName7) {} };
+
+\node[note, above=4mm of targetRoot7] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.8cm]sourceRoot7.east) -- node[above, note] {Mapping} ([xshift=-0.8cm]targetRoot7.west);
+
+\draw[corrArrow] (sourceFirst7.south) to[bend right=35] (targetName7.south);
+\draw[corrArrow] (sourceLast7.south) to[bend right=15] (targetName7.south);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.name = fullName(.firstName, .lastName)
+\end{lstlisting}
+
+Registriert wird die Funktion in Kotlin, bevor das Skript ausgeführt wird:
+
+\begin{lstlisting}[language={}]
+r.registerMulti("fullName") { args ->
+    val first = args[0] as? String ?: return@registerMulti null
+    val last  = args[1] as? String ?: return@registerMulti null
+    "$first $last"
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+\texttt{fullName} erhält beide Quellfelder als Liste aufgelöster Werte und liefert einen
+einzigen kombinierten Wert zurück. Einstellige Funktionen (\texttt{register}) folgen
+demselben Prinzip, erhalten aber nur einen einzelnen Wert statt einer Liste — geeignet für
+Fälle wie \texttt{statusCode(.status)}, die einen Quellwert auf einen anderen Wertebereich
+abbilden. In beiden Fällen bleibt die Baumform unverändert; nur die Werte werden aus
+Kotlin-Code heraus berechnet, der im Skript nicht sichtbar ist.
+
+\section*{Beispiel: Filter}
+
+Ein Filter im Collection-Pfad wählt Elemente aus, bevor sie auf den Zielbaum abgebildet
+werden. Elemente, die den Filter nicht erfüllen, tragen nicht zur Ziel-Collection bei —
+sie werden nicht etwa als leere Elemente aufgenommen, sondern fehlen vollständig.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={sibling distance=0.9cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot8) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (sourceAircraft8) {}
+    child { node[elementNode, draw=idA, fill=idA!20] (sourceA0) {} }
+    child { node[droppedElement] (sourceA1) {} }
+    child { node[elementNode, draw=idB, fill=idB!20] (sourceA2) {} }
+  };
+
+\node[note, above=4mm of sourceRoot8] {Quellbaum};
+
+\node[rootNode, right=4.4cm of sourceRoot8] (targetRoot8) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (targetBoarding8) {}
+    child { node[elementNode, draw=idA, fill=idA!20] (targetB0) {} }
+    child { node[elementNode, draw=idB, fill=idB!20] (targetB1) {} }
+  };
+
+\node[note, above=4mm of targetRoot8] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot8.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot8.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.boarding[*] from .aircraft[?status=="boarding"] {
+    .model = .type
+}
+\end{lstlisting}
+
+Weitere Filterformen — Feldexistenz und Prädikatsfunktionen:
+
+\begin{lstlisting}
+.required[*] from .params[?!defaultValue] {
+    .name = .name
+}
+
+.passing[*] from .items[?isAbove(.score, 60)] {
+    .score = .score
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Der Filter \texttt{[?status==\textquotedbl boarding\textquotedbl]} wird ausgewertet, bevor der Blockkörper
+überhaupt betreten wird — nur Elemente, die den Vergleich erfüllen, erzeugen ein
+Zielelement. Der Index verschiebt sich dabei entsprechend: \texttt{[1]} im Zielbaum
+entspricht \texttt{[2]} im Quellbaum, nicht dem ausgefilterten \texttt{[1]}. Neben dem
+Wertvergleich (\texttt{==}, \texttt{!=}, \texttt{<}, \texttt{<=}, \texttt{>}, \texttt{>=})
+stehen Existenzfilter (\texttt{[?feld]} / \texttt{[?!feld]}) und Prädikatsfunktionen
+(\texttt{[?fn(...)]}) zur Verfügung — alle drei Formen wirken nach demselben Prinzip:
+Sie entscheiden pro Element, ob es überhaupt in die weitere Verarbeitung eingeht.
+
+\section*{Beispiel: Verschachtelte Collections}
+
+Collection-Blöcke lassen sich beliebig tief verschachteln. Jede Ebene hat ihren eigenen
+Filter und ihren eigenen aktuellen Elementbezug — ein verschachtelter Block sieht dabei
+nur seine eigene Quell-Collection, unabhängig davon, wie tief er eingebettet ist.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  sibling distance=1cm,
+  level 4/.style={sibling distance=0.9cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot9) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (sourceAircraft9) {}
+    child { node[elementNode] (sourceA0) {}
+      child { node[collectionNode, draw=idD, fill=idD!20] (sourcePax9) {}
+        child { node[elementNode, draw=idA, fill=idA!20] (sourceP0) {} }
+        child { node[droppedElement] (sourceP1) {} }
+        child { node[elementNode, draw=idB, fill=idB!20] (sourceP2) {} }
+      }
+    }
+  };
+
+\node[note, above=4mm of sourceRoot9] {Quellbaum};
+
+\node[rootNode, right=6.4cm of sourceRoot9] (targetRoot9) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (targetFlights9) {}
+    child { node[elementNode] (targetF0) {}
+      child { node[collectionNode, draw=idD, fill=idD!20] (targetBiz9) {}
+        child { node[elementNode, draw=idA, fill=idA!20] (targetPax0) {} }
+        child { node[elementNode, draw=idB, fill=idB!20] (targetPax1) {} }
+      }
+    }
+  };
+
+\node[note, above=4mm of targetRoot9] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot9.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot9.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.flights[*] from .aircraft[*] {
+    .model = .type
+
+    .bizPax[*] from .passengers[?ticketClass=="Business"] {
+        .name = .lastName
+        .seat = .seat
+    }
+}
+\end{lstlisting}
+
+Dieselbe Struktur lässt sich auch als flache Zuweisung mit gemeinsamem Collection-Präfix
+ausdrücken:
+
+\begin{lstlisting}
+.flights[*].model          = .aircraft[*].type
+.flights[*].bizPax[*].name = .aircraft[*].passengers[?ticketClass=="Business"].lastName
+.flights[*].bizPax[*].seat = .aircraft[*].passengers[?ticketClass=="Business"].seat
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Der äußere Block bindet \texttt{.aircraft[*]}, der innere Block bindet
+\texttt{.passengers[*]} relativ zum jeweils aktuellen \texttt{aircraft}-Element — beide
+Ebenen haben ihren eigenen Filter und ihren eigenen Collection-Bezug. Passagiere, die den
+Filter \texttt{ticketClass==\textquotedbl Business\textquotedbl} nicht erfüllen, tauchen in \texttt{bizPax[*]}
+gar nicht auf. Die Blocksyntax und die flache Schreibweise mit gemeinsamem Präfix
+beschreiben exakt dieselbe Transformation — die Blocksyntax vermeidet dabei die
+Wiederholung des Collection-Pfads in jeder Zeile.
+
+\section*{Beispiel: Collections kombinieren mit \texttt{+}}
+
+\texttt{+} hängt zwei (oder mehr) Collections zu einer einzigen Ziel-Collection
+aneinander — alle Elemente der ersten Collection, gefolgt von allen Elementen der
+zweiten, in dieser Reihenfolge.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 1/.style={sibling distance=1.6cm},
+  level 2/.style={sibling distance=0.9cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot10) {}
+  child { node[collectionNode, draw=idA, fill=idA!20] (sourceCrew10) {}
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+  }
+  child { node[collectionNode, draw=idB, fill=idB!20] (sourcePax10) {}
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+  };
+
+\node[note, above=4mm of sourceRoot10] {Quellbaum};
+\node[note] at ($(sourceCrew10)!0.5!(sourcePax10)+(0,0.4cm)$) {\texttt{+}};
+
+\node[rootNode, right=4.6cm of sourceRoot10] (targetRoot10) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (targetAll10) {}
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+  };
+
+\node[note, above=4mm of targetRoot10] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot10.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot10.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.all[*].name = .crew[*].name + .passengers[*].name
+\end{lstlisting}
+
+\section*{Interpretation}
+
+\texttt{+} bewahrt die Reihenfolge: Zuerst alle Elemente von \texttt{crew[*]}, danach
+alle Elemente von \texttt{passengers[*]}. Beide Seiten behalten dabei ihre eigene
+Elementanzahl — es findet kein Abgleich zwischen ihnen statt, anders als bei \texttt{join}.
+
+\section*{Beispiel: Collections verbinden mit \texttt{join}}
+
+\texttt{join} führt zwei Collections elementweise zusammen, statt sie nur
+aneinanderzuhängen. \texttt{join[code]} paart dabei Elemente, deren Feld \texttt{code}
+übereinstimmt.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 1/.style={sibling distance=2cm},
+  level 2/.style={sibling distance=0.9cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot11) {}
+  child { node[collectionNode, draw=idA, fill=idA!20] (sourcePrices11) {}
+    child { node[elementNode, draw=idC, fill=idC!20] (sourcePr0) {} }
+    child { node[elementNode, draw=idD, fill=idD!20] (sourcePr1) {} }
+  }
+  child { node[collectionNode, draw=idB, fill=idB!20] (sourceLabels11) {}
+    child { node[elementNode, draw=idC, fill=idC!20] (sourceLb0) {} }
+    child { node[elementNode, draw=idD, fill=idD!20] (sourceLb1) {} }
+  };
+
+\node[note, above=4mm of sourceRoot11] {Quellbaum\\\texttt{join[code]}};
+
+\node[rootNode, right=5.4cm of sourceRoot11] (targetRoot11) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (targetItems11) {}
+    child { node[elementNode, draw=idC, fill=idC!20] {} }
+    child { node[elementNode, draw=idD, fill=idD!20] {} }
+  };
+
+\node[note, above=4mm of targetRoot11] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot11.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot11.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.items[*] from .prices[*] join[code] .labels[*] {
+    .code  = .code
+    .price = .price
+    .label = .label
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Anders als \texttt{+} erzeugt \texttt{join} pro Schlüsselwert genau ein Zielelement, das
+Felder aus \emph{beiden} Quell-Collections vereint. Neben \texttt{join[code]} (ein
+beliebiges gemeinsames Feld als Schlüssel) stehen \texttt{join[id]} (Abgleich über die
+automatisch vergebene Knoten-\texttt{id}), \texttt{join[index]} (Abgleich nach Position)
+und das schlüssellose \texttt{join} (automatisch: \texttt{id}, falls vorhanden, sonst
+Position) zur Verfügung. Elemente ohne passendes Gegenstück auf der anderen Seite werden
+unverändert übernommen.
+
+\section*{Beispiel: Null-Skip bei fehlenden Quellpfaden}
+
+Existiert ein Quellpfad bei einem bestimmten Element nicht, wird nur diese eine
+Zuweisung übersprungen — kein Fehler, kein leerer Knoten. Andere Zuweisungen im selben
+Block sind davon unberührt.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={sibling distance=1.4cm},
+  level 3/.style={sibling distance=0.6cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot12) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (sourceAircraft12) {}
+    child { node[elementNode] (sourceA0) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+      child { node[leafNode, draw=idB, fill=idB!20] {} }
+    }
+    child { node[elementNode] (sourceA1) {}
+      child { node[leafNode, draw=idA, fill=idA!20] (sourceA1Leaf) {} }
+    }
+  };
+
+\node[note, above=4mm of sourceRoot12] {Quellbaum};
+
+\node[rootNode, right=4.8cm of sourceRoot12] (targetRoot12) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (targetFlights12) {}
+    child { node[elementNode] (targetF0) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+      child { node[leafNode, draw=idB, fill=idB!20] {} }
+    }
+    child { node[elementNode] (targetF1) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+    }
+  };
+
+\node[note, above=4mm of targetRoot12] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot12.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot12.west);
+
+\node[note, below=3mm of sourceA1Leaf, text width=2.2cm] {
+  fehlendes Feld $\Rightarrow$ übersprungen
+};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.flights[*] from .aircraft[*] {
+    .model        = .type
+    .registration = .registration
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Element \texttt{[1]} besitzt kein \texttt{registration}-Feld. Die Zuweisung
+\texttt{.registration = .registration} wird für dieses Element deshalb einfach
+übersprungen — es entsteht weder ein Fehler noch ein Zielknoten mit leerem Wert. Element
+\texttt{[0]} ist davon unabhängig: Seine \texttt{registration}-Zuweisung wird ganz normal
+ausgeführt. Null-Skip ist damit die Standardsemantik jeder Zuweisung; die Konstrukte
+\texttt{required(...)}, \texttt{optional(...)} und \texttt{default(...)} (nächster
+Abschnitt) machen diese Behandlung an einzelnen Stellen explizit oder ersetzen sie.
+
+\section*{Beispiel: \texttt{root()}, \texttt{parent()} und \texttt{as alias}}
+
+Innerhalb eines Collection-Blocks ist \texttt{.feld} immer relativ zum aktuellen
+Element. Drei weitere Formen reichen darüber hinaus: \texttt{root()} erreicht immer die
+Transformationswurzel, \texttt{parent()} das Element, aus dem die aktuelle Collection
+stammt, und ein per \texttt{as alias} benannter Scope macht denselben Zugriff explizit
+und über beliebig viele Verschachtelungsebenen hinweg möglich.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={sibling distance=1cm},
+  level 4/.style={level distance=1.6cm, sibling distance=1cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot13) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (sourceAircraft13) {}
+    child { node[elementNode] (sourceA0) {}
+      child { node[collectionNode, draw=idD, fill=idD!20] (sourcePax13) {}
+        child { node[elementNode] (sourceP0) {} }
+      }
+    }
+  };
+
+\node[note, above=4mm of sourceRoot13] {Quellbaum};
+
+\node[rootNode, right=6.6cm of sourceRoot13] (targetRoot13) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (targetFlights13) {}
+    child { node[elementNode] (targetF0) {}
+      child { node[collectionNode, draw=idD, fill=idD!20] (targetPax13) {}
+        child { node[elementNode] (targetP0) {} }
+      }
+    }
+  };
+
+\node[note, above=4mm of targetRoot13] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot13.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot13.west);
+
+\draw[corrArrow] (sourceRoot13.south) to[out=-70, in=90] node[pos=0.55, above, sloped, note] {\texttt{root()}} (targetP0.north);
+\draw[corrArrow] (sourceA0.south) to[out=-80, in=100] node[pos=0.6, below, sloped, note] {\texttt{parent()}} (targetP0.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.flights[*] from .aircraft[*] as aircraft {
+    .model = aircraft.type
+
+    .passengers[*] from .passengers[*] as passenger {
+        .name        = passenger.lastName
+        .seat        = passenger.seat
+        .aircraft    = aircraft.type      # aeusserer Alias, hier noch sichtbar
+        .airportCode = root().iata
+    }
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+\texttt{root()} liefert immer den ursprünglichen Quellknoten der gesamten
+Transformation — unabhängig davon, wie tief der Block verschachtelt ist. \texttt{parent()}
+liefert das Element, aus dem die \emph{aktuelle} Collection stammt; im inneren Block ist
+das \texttt{aircraft[0]}, nicht die Transformationswurzel. Ein Alias
+(\texttt{as aircraft}, \texttt{as passenger}) bindet das aktuelle Element unter einem
+Namen, der im Blockkörper und in jedem darin verschachtelten Block sichtbar bleibt — ein
+innerer Block darf dabei keinen bereits vergebenen Alias wiederverwenden (Shadowing ist
+verboten), und \texttt{root}/\texttt{parent} sind als Aliasnamen reserviert. Ein fehlender
+Pfad unter \texttt{root()}/\texttt{parent()}/einem Alias verhält sich wie ein fehlendes
+\texttt{.feld} (Null-Skip); nur ein ungültiger Scope — ein unbekannter Alias oder
+\texttt{parent()} ohne umschließenden Block — ist ein Fehler.
+
+\section*{Beispiel: \texttt{flatMap} — verschachtelte Collections abflachen}
+
+\texttt{flatMap} iteriert eine äußere Collection und dazu jeweils eine innere — und
+sammelt \emph{alle} inneren Elemente aller äußeren Elemente in einer einzigen flachen
+Ziel-Collection, statt eine Collection von Collections zu erzeugen.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={level distance=1.5cm, sibling distance=1.6cm},
+  level 4/.style={sibling distance=0.9cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot14) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (sourceOrders14) {}
+    child { node[elementNode] (sourceO0) {}
+      child { node[collectionNode, draw=idF, fill=idF!20] (sourceItems0) {}
+        child { node[elementNode, draw=idA, fill=idA!20] {} }
+        child { node[elementNode, draw=idA, fill=idA!20] {} }
+      }
+    }
+    child { node[elementNode] (sourceO1) {}
+      child { node[collectionNode, draw=idF, fill=idF!20] (sourceItems1) {}
+        child { node[elementNode, draw=idB, fill=idB!20] {} }
+      }
+    }
+  };
+
+\node[note, above=4mm of sourceRoot14] {Quellbaum};
+
+\node[rootNode, right=6.8cm of sourceRoot14] (targetRoot14) {}
+  child { node[collectionNode, draw=idF, fill=idF!20] (targetLines14) {}
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+  };
+
+\node[note, above=4mm of targetRoot14] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot14.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot14.west);
+
+\node[note, below=5.4cm of sourceRoot14, text width=3.2cm] {zwei Ebenen werden zu einer flachen Collection};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.orderLines[*] from .orders[*] as order flatMap .items[*] as item {
+    .orderNo  = order.orderNo
+    .product  = item.product
+    .quantity = item.quantity
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Der Quellbaum verschachtelt \texttt{items[*]} innerhalb jedes \texttt{orders[*]}-Elements
+— zwei Bestellungen mit zwei bzw. einem Artikel ergeben zusammen drei
+\texttt{(order, item)}-Paare. \texttt{flatMap} erzeugt daraus ein einziges flaches
+\texttt{orderLines[*]}, nicht eine Collection von Collections. Im Blockkörper bleiben
+beide Ebenen erreichbar: \texttt{.feld} und der innere Alias (\texttt{item}) beziehen
+sich auf das aktuelle innere Element, \texttt{parent()} und der äußere Alias
+(\texttt{order}) auf das äußere Element — unabhängig davon, ob Aliase überhaupt
+angegeben wurden. Hat eine Bestellung keine \texttt{items[*]}-Collection, trägt sie
+einfach keine Zeilen bei, ohne Fehler.
+
+\section*{Beispiel: \texttt{required}, \texttt{optional} und \texttt{default}}
+
+Null-Skip ist die Standardsemantik — diese drei Konstrukte machen den Umgang mit
+fehlenden Quellwerten an einzelnen Stellen explizit: \texttt{required(...)} lässt die
+Transformation fehlschlagen, \texttt{optional(...)} spricht das Überspringen aus, und
+\texttt{default(...)} ersetzt den fehlenden Wert durch einen Fallback.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={sibling distance=2.2cm},
+  level 3/.style={sibling distance=0.6cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot15) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (sourceItems15) {}
+    child { node[elementNode] (sourceI0) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+      child { node[leafNode, draw=idB, fill=idB!20] {} }
+      child { node[leafNode, draw=idC, fill=idC!20] {} }
+    }
+    child { node[elementNode] (sourceI1) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+      child { node[leafNode, draw=idB, fill=idB!20] {} }
+    }
+    child { node[elementNode] (sourceI2) {}
+      child { node[leafNode, draw=idA, fill=idA!20] (sourceI2Leaf) {} }
+    }
+  };
+
+\node[note, above=4mm of sourceRoot15] {Quellbaum};
+
+\node[rootNode, right=5.6cm of sourceRoot15] (targetRoot15) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (targetItems15) {}
+    child { node[elementNode] (targetI0) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+      child { node[leafNode, draw=idB, fill=idB!20] {} }
+      child { node[leafNode, draw=idC, fill=idC!20] {} }
+    }
+    child { node[elementNode] (targetI1) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+      child { node[leafNode, draw=idB, fill=idB!20] {} }
+    }
+    child { node[elementNode] (targetI2) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+      child { node[newNode, draw=idB, fill=idB!20] {} }
+    }
+  };
+
+\node[note, above=4mm of targetRoot15] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot15.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot15.west);
+
+\node[note, below=3mm of sourceI2Leaf, text width=2.6cm] {
+  \texttt{default} erzeugt neuen Wert, \texttt{optional} lässt weg
+};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.items[*] from .items[*] {
+    .name     = required(.name)
+    .category = default(.category, "Unsorted")
+    .label    = optional(.label)
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Alle drei Elemente besitzen ein \texttt{name}-Feld, also schlägt \texttt{required(.name)}
+nirgends fehl. Element \texttt{[2]} hat weder \texttt{category} noch \texttt{label}:
+\texttt{default(.category, \textquotedbl Unsorted\textquotedbl)} ersetzt den fehlenden Wert durch den Fallback,
+während \texttt{optional(.label)} die Zuweisung einfach überspringt — genau wie eine
+gewöhnliche Zuweisung es täte, nur explizit ausgesprochen. Hätte stattdessen ein Element
+\emph{kein} \texttt{name}-Feld, würde \texttt{required(.name)} die gesamte Transformation
+mit einer Fehlermeldung abbrechen:
+
+\begin{lstlisting}[language={}]
+Required source expression .name could not be resolved
+while assigning target .name.
+\end{lstlisting}
+
+Ein ungültiger Scope — ein unbekannter Alias oder \texttt{parent()} ohne umschließenden
+Block — bleibt dabei immer ein Fehler, unabhängig davon, ob er innerhalb von
+\texttt{optional(...)} oder \texttt{default(...)} auftritt: Nur ein fehlender \emph{Pfad}
+ist Verhandlungssache, ein ungültiger \emph{Scope} nie.
+
+\section*{Beispiel: Sortieren mit \texttt{sortBy}}
+
+\texttt{sortBy} ordnet die Source-Elemente einer Collection, bevor sie auf den Zielbaum
+abgebildet werden. Der Blockkörper selbst sieht davon nichts — er läuft unverändert über
+jedes Element, nur eben in der neuen Reihenfolge.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={sibling distance=1cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot16) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (sourceItems16) {}
+    child { node[elementNode, draw=idA, fill=idA!20] (sourceI0) {} }
+    child { node[elementNode, draw=idB, fill=idB!20] (sourceI1) {} }
+    child { node[elementNode, draw=idC, fill=idC!20] (sourceI2) {} }
+  };
+
+\node[note, above=4mm of sourceRoot16] {Quellbaum};
+
+\node[rootNode, right=4.8cm of sourceRoot16] (targetRoot16) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (targetSorted16) {}
+    child { node[elementNode, draw=idB, fill=idB!20] (targetI0) {} }
+    child { node[elementNode, draw=idC, fill=idC!20] (targetI1) {} }
+    child { node[elementNode, draw=idA, fill=idA!20] (targetI2) {} }
+  };
+
+\node[note, above=4mm of targetRoot16] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot16.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot16.west);
+
+\draw[corrArrow] ($(sourceI1.south)+(0,-0.15cm)$) to[bend right=45] ($(targetI0.south)+(0,-0.15cm)$);
+\draw[corrArrow] ($(sourceI2.south)+(0,-0.15cm)$) to[bend right=45] ($(targetI1.south)+(0,-0.15cm)$);
+\draw[corrArrow] ($(sourceI0.south)+(0,-0.15cm)$) to[bend left=45] ($(targetI2.south)+(0,-0.15cm)$);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.sorted[*] from .items[*] sortBy .name {
+    .name = .name
+}
+\end{lstlisting}
+
+Mehrere Sortierschlüssel und Richtung (\texttt{asc}/\texttt{desc}, Default \texttt{asc}):
+
+\begin{lstlisting}
+.sorted[*] from .items[*] sortBy .required desc, .name asc {
+    .name = .name
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+\texttt{sortBy} wirkt \emph{vor} dem Mapping-Block, auf dem bereits gefilterten
+Elementstrom. Die drei Elemente bleiben inhaltlich unverändert — nur ihre Position
+verschiebt sich. Ein fehlender Sortierschlüssel sortiert sein Element unabhängig von
+\texttt{asc}/\texttt{desc} ans Ende, nicht als Fehler; \texttt{sortBy required(.feld)}
+bzw. \texttt{sortBy default(.feld, ...)} machen daraus stattdessen einen Fehler
+beziehungsweise einen Fallback-Wert. Verglichen werden String, Number (als
+\texttt{Double}) und Boolean (\texttt{false < true}); die Sortierung ist stabil, und
+\texttt{sortBy} funktioniert unverändert auch nach \texttt{flatMap} — dort auf dem
+flachen \texttt{(outer, inner)}-Elementstrom.
+
+\section*{Beispiel: Gruppieren mit \texttt{groupBy}}
+
+\texttt{groupBy <keyExpr> as <groupAlias>} erzeugt ein Zielelement \emph{pro Gruppe}
+statt pro Element. Der verpflichtende Group-Alias stellt \texttt{group.key},
+\texttt{group.count} und \texttt{group.items[*]} bereit; Gruppen erscheinen in der
+Reihenfolge ihres ersten Auftretens im Quellstrom.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={sibling distance=1cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot17) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (sourceAircraft17) {}
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+  };
+
+\node[note, above=4mm of sourceRoot17] {Quellbaum};
+
+\node[rootNode, right=4.6cm of sourceRoot17] (targetRoot17) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (targetSummary17) {}
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+  };
+
+\node[note, above=4mm of targetRoot17] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot17.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot17.west);
+
+\node[note, below=2.7cm of sourceRoot17, text width=3.6cm] {gleiche Farbe $\Rightarrow$ eine Gruppe, ein Zielelement};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.statusSummary[*] from .aircraft[*] as aircraft groupBy aircraft.status as group {
+    .status = group.key
+    .count  = group.count
+}
+\end{lstlisting}
+
+Zugriff auf die gruppierten Originalelemente über \texttt{group.items[*]}:
+
+\begin{lstlisting}
+.statusSummary[*] from .aircraft[*] as aircraft groupBy aircraft.status as group {
+    .status = group.key
+    .count  = group.count
+
+    .members[*] from .items[*] as member {
+        .type = member.type
+    }
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Drei Flugzeuge mit den Status \texttt{boarding}, \texttt{parked}, \texttt{boarding}
+ergeben zwei Gruppen — nicht drei Zielelemente. Im Group-Block ist der ursprüngliche
+Item-Alias (\texttt{aircraft}) nicht mehr definiert: Der Block iteriert über Gruppen,
+nicht über einzelne Flugzeuge. \texttt{group.items[*]} macht die gruppierten
+Originalelemente in einem verschachtelten Block wieder zugänglich — geschrieben als
+\texttt{.items[*]}, da Block-Sources immer relativ zum aktuellen Scope sind (hier: der
+Gruppe selbst). Ein fehlender Gruppierungsschlüssel überspringt das betroffene Element
+ohne Fehler; \texttt{groupBy default(...)}/\texttt{groupBy required(...)} verhalten sich
+wie bei \texttt{sortBy}. Kombiniert mit \texttt{sortBy} (nach \texttt{groupBy}
+ausgewertet) lassen sich auch die Gruppen selbst sortieren, zum Beispiel nach
+\texttt{group.count desc}.
+
+\section*{Beispiel: Mehrere Blöcke für dieselbe Ziel-Collection}
+
+Mehrere Blöcke mit demselben Ziel-Collection-Namen hängen ihre Elemente in der
+Reihenfolge ihres Auftretens im Skript aneinander an — nützlich, um Elemente aus
+unterschiedlich geformten Quell-Collections in einer definierten Reihenfolge
+zusammenzuführen.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 1/.style={sibling distance=1.6cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot18) {}
+  child { node[collectionNode, draw=idA, fill=idA!20] (sourceReq18) {}
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+  }
+  child { node[collectionNode, draw=idB, fill=idB!20] (sourceOpt18) {}
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+  };
+
+\node[note, above=4mm of sourceRoot18] {Quellbaum};
+
+\node[rootNode, right=4.6cm of sourceRoot18] (targetRoot18) {}
+  child { node[collectionNode, draw=idC, fill=idC!20] (targetParams18) {}
+    child { node[elementNode, draw=idA, fill=idA!20] {} }
+    child { node[elementNode, draw=idB, fill=idB!20] {} }
+  };
+
+\node[note, above=4mm of targetRoot18] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot18.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot18.west);
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.constructorParams[*] from .required[*] {
+    .name = .name
+    .kind = "VAL"
+}
+.constructorParams[*] from .optional[*] {
+    .name    = .name
+    .kind    = "VAR"
+    .default = .defaultValue
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+Beide Blöcke zielen auf \texttt{constructorParams[*]} — der zweite Block hängt seine
+Elemente an die des ersten an, statt sie zu ersetzen. So lassen sich Elemente aus
+Collections mit unterschiedlicher Form (hier: mit und ohne \texttt{default}-Feld) in
+einer bestimmten, im Skript sichtbaren Reihenfolge zu einer einzigen Ziel-Collection
+zusammenführen — ohne \texttt{+}, das die Quell-Collections vor dem Mapping vereinen
+würde, und ohne die Notwendigkeit, beide Formen in einem einzigen Blockkörper zu
+behandeln.
+
+\section*{Beispiel: Funktionen, die \texttt{Node}/\texttt{NodeCollection} zurückgeben}
+
+Eine registrierte Funktion kann statt eines einfachen Werts einen ganzen \texttt{Node}
+oder eine \texttt{NodeCollection} zurückgeben — das Ergebnis wird dann als Kindstruktur
+eingefügt, nicht als Blattwert.
+
+\begin{center}
+\begin{tikzpicture}[
+  level distance=1.1cm,
+  level 2/.style={sibling distance=1cm},
+  edge from parent/.style={draw, -{Latex[length=2mm]}}
+]
+
+\node[rootNode] (sourceRoot19) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (sourceContacts19) {}
+    child { node[elementNode] (sourceC0) {}
+      child { node[leafNode, draw=idA, fill=idA!20] (sourceName19) {} }
+      child { node[leafNode, draw=idB, fill=idB!20] (sourceEmail19) {} }
+    }
+  };
+
+\node[note, above=4mm of sourceRoot19] {Quellbaum};
+
+\node[rootNode, right=5.4cm of sourceRoot19] (targetRoot19) {}
+  child { node[collectionNode, draw=idE, fill=idE!20] (targetPersons19) {}
+    child { node[elementNode] (targetP0) {}
+      child { node[leafNode, draw=idA, fill=idA!20] {} }
+      child { node[newCollection, draw=idD, fill=idD!20] (targetDetails19) {}
+        child { node[newElement, draw=idA, fill=idA!20] {} }
+        child { node[newElement, draw=idB, fill=idB!20] {} }
+      }
+    }
+  };
+
+\node[note, above=4mm of targetRoot19] {Zielbaum};
+
+\draw[transformationArrow] ([xshift=0.9cm]sourceRoot19.east) -- node[above, note] {Mapping} ([xshift=-0.9cm]targetRoot19.west);
+
+\node[note, below=3.6cm of sourceRoot19, text width=3.2cm] {Funktion erzeugt neue Substruktur aus beiden Feldern};
+
+\end{tikzpicture}
+\end{center}
+
+\section*{Transformationsregel}
+
+\begin{lstlisting}
+.persons[*] from .contacts[*] {
+    .fullName = .name
+    .details  = nameAndEmail(.name, .email)
+}
+\end{lstlisting}
+
+Registriert in Kotlin, mit \texttt{NodeCollection} als Rückgabewert:
+
+\begin{lstlisting}[language={}]
+r.registerMulti("nameAndEmail") { args ->
+    val name  = args[0] as? String ?: return@registerMulti null
+    val email = args[1] as? String
+    NodeCollection().also { col ->
+        col.add().also { it.edge("label").value = "Name";  it.edge("value").value = name }
+        if (email != null)
+            col.add().also { it.edge("label").value = "Email"; it.edge("value").value = email }
+    }
+}
+\end{lstlisting}
+
+\section*{Interpretation}
+
+\texttt{nameAndEmail(...)} liefert keinen einzelnen Wert, sondern eine ganze
+\texttt{NodeCollection} — Lamden fügt sie unverändert als Kindstruktur unter
+\texttt{details[*]} ein, statt sie in einen Blattwert zu zwingen. Dieselbe Regel gilt für
+Funktionen, die einen einzelnen \texttt{Node} zurückgeben: Das Ergebnis wird als
+Unterbaum eingehängt. Damit lassen sich auch komplexere, mehrteilige Zielstrukturen aus
+einer einzigen Funktion heraus konstruieren, ohne dass das Skript selbst die innere Form
+kennen muss.
+
+\end{document}
